@@ -55,43 +55,13 @@ function Return() {
     },[API_URL,ExecutionStatus])
 
 
-    const returnBook = async (transactionId,borrowerId,bookId,due) =>{
+    const returnBook = async (transactionId) =>{
         try{
-            /* Setting return date and transactionStatus to completed */
+            /* The backend marks the transaction Completed, sets the return date,
+               adjusts points, moves it to history and restores the copy count */
             await axios.put(API_URL+"api/transactions/update-transaction/"+transactionId,{
                 isAdmin:user.isAdmin,
-                transactionStatus:"Completed",
-                returnDate:moment(new Date()).format("MM/DD/YYYY")
-            })
-
-            /* Getting borrower points alreadt existed */
-            const borrowerdata = await axios.get(API_URL+"api/users/getuser/"+borrowerId)
-            const points = borrowerdata.data.points
-
-            /* If the number of days after dueDate is greater than zero then decreasing points by 10 else increase by 10*/
-            if(due > 0){
-                await axios.put(API_URL+"api/users/updateuser/"+borrowerId,{
-                    points:points-10,
-                    isAdmin: user.isAdmin
-                })
-            }
-            else if(due<=0){
-                await axios.put(API_URL+"api/users/updateuser/"+borrowerId,{
-                    points:points+10,
-                    isAdmin: user.isAdmin
-                })
-            }
-
-            const book_details = await axios.get(API_URL+"api/books/getbook/"+bookId)
-            await axios.put(API_URL+"api/books/updatebook/"+bookId,{
-                isAdmin:user.isAdmin,
-                bookCountAvailable:book_details.data.bookCountAvailable + 1
-            })
-
-            /* Pulling out the transaction id from user active Transactions and pushing to Prev Transactions */
-            await axios.put(API_URL + `api/users/${transactionId}/move-to-prevtransactions`, {
-                userId: borrowerId,
-                isAdmin: user.isAdmin
+                transactionStatus:"Completed"
             })
 
             setExecutionStatus("Completed");
@@ -99,6 +69,7 @@ function Return() {
         }
         catch(err){
             console.log(err)
+            alert(err.response?.data || "Unable to return the book")
         }
     }
 
@@ -156,7 +127,7 @@ function Return() {
                                     <td>{data.fromDate}</td>
                                     <td>{data.toDate}</td>
                                     <td>{(Math.floor(( Date.parse(moment(new Date()).format("MM/DD/YYYY")) - Date.parse(data.toDate) ) / 86400000)) <= 0 ? 0 : (Math.floor(( Date.parse(moment(new Date()).format("MM/DD/YYYY")) - Date.parse(data.toDate) ) / 86400000))*10}</td>
-                                    <td><button onClick={()=>{returnBook(data._id,data.borrowerId,data.bookId,(Math.floor(( Date.parse(moment(new Date()).format("MM/DD/YYYY")) - Date.parse(data.toDate) ) / 86400000)))}}>Return</button></td>
+                                    <td><button onClick={()=>{returnBook(data._id)}}>Return</button></td>
                                 </tr>
                             )
                         })

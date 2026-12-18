@@ -58,15 +58,6 @@ function AddTransaction() {
                     if (recentTransactions.length >= 5) {
                         (recentTransactions.splice(-1))
                     }
-                    await axios.put(API_URL + `api/users/${response.data._id}/move-to-activetransactions`, {
-                        userId: borrowerId,
-                        isAdmin: user.isAdmin
-                    })
-
-                    await axios.put(API_URL+"api/books/updatebook/"+bookId,{
-                        isAdmin:user.isAdmin,
-                        bookCountAvailable:book_details.data.bookCountAvailable - 1
-                    })
 
                     setRecentTransactions([response.data, ...recentTransactions])
                     setBorrowerId("")
@@ -80,6 +71,7 @@ function AddTransaction() {
                 }
                 catch (err) {
                     console.log(err)
+                    alert(err.response?.data || "Unable to add transaction")
                 }
             }
             else{

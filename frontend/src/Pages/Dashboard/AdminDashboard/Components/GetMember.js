@@ -10,6 +10,7 @@ function GetMember() {
     const API_URL = process.env.REACT_APP_API_URL
 
     const [allMembersOptions, setAllMembersOptions] = useState(null)
+    const [allMembers, setAllMembers] = useState([])
     const [memberId, setMemberId] = useState(null)
     const [memberDetails, setMemberDetails] = useState(null)
 
@@ -18,6 +19,7 @@ function GetMember() {
         const getMembers = async () => {
             try {
                 const response = await axios.get(API_URL + "api/users/allmembers")
+                setAllMembers(response.data)
                 setAllMembersOptions(response.data.map((member) => (
                     { value: `${member?._id}`, text: `${member?.userType === "Student" ? `${member?.userFullName}[${member?.admissionId}]` : `${member?.userFullName}[${member?.employeeId}]`}` }
                 )))
@@ -44,6 +46,15 @@ function GetMember() {
         }
         getMemberDetails()
     }, [API_URL, memberId])
+
+    const memberRank = (() => {
+        if (!memberDetails) return "-"
+        const sortedMembers = [...allMembers]
+            .filter((member) => !member.isAdmin)
+            .sort((a, b) => (b.points || 0) - (a.points || 0))
+        const index = sortedMembers.findIndex((member) => member._id === memberDetails._id)
+        return index === -1 ? "-" : index + 1
+    })()
 
 
     return (
@@ -112,12 +123,12 @@ function GetMember() {
                         <div className="specific-right">
                             <div style={{ display: "flex", flexDirection: "column", flex: "0.5" }}>
                                 <p style={{ fontSize: "20px", display: "flex", alignItems: "center", justifyContent: "center" }}><b>Points</b></p>
-                                <p style={{ fontSize: "25px", fontWeight: "500", display: "flex", alignItems: "center", justifyContent: "center", marginTop: "15px" }}>540</p>
+                                <p style={{ fontSize: "25px", fontWeight: "500", display: "flex", alignItems: "center", justifyContent: "center", marginTop: "15px" }}>{memberDetails?.points}</p>
                             </div>
                             <div className="dashboard-title-line"></div>
                             <div style={{ display: "flex", flexDirection: "column", flex: "0.5" }}>
                                 <p style={{ fontSize: "20px", display: "flex", alignItems: "center", justifyContent: "center" }}><b>Rank</b></p>
-                                <p style={{ fontSize: "25px", fontWeight: "500", display: "flex", alignItems: "center", justifyContent: "center", marginTop: "15px" }}>{memberDetails?.points}</p>
+                                <p style={{ fontSize: "25px", fontWeight: "500", display: "flex", alignItems: "center", justifyContent: "center", marginTop: "15px" }}>{memberRank}</p>
                             </div>
                         </div>
                     </div>

@@ -19,9 +19,12 @@ router.get("/allbooks", async (req, res) => {
 router.get("/getbook/:id", async (req, res) => {
     try {
         const book = await Book.findById(req.params.id).populate("transactions")
+        if (!book) {
+            return res.status(404).json("Book not found")
+        }
         res.status(200).json(book)
     }
-    catch {
+    catch (err) {
         return res.status(500).json(err)
     }
 })
@@ -40,7 +43,7 @@ router.get("/", async (req, res) => {
 
 /* Adding book */
 router.post("/addbook", async (req, res) => {
-    if (req.body.isAdmin) {
+    if (req.body.isAdmin === true) {
         try {
             const newbook = await new Book({
                 bookName: req.body.bookName,
@@ -49,11 +52,11 @@ router.post("/addbook", async (req, res) => {
                 bookCountAvailable: req.body.bookCountAvailable,
                 language: req.body.language,
                 publisher: req.body.publisher,
-                bookStatus: req.body.bookSatus,
+                bookStatus: req.body.bookStatus,
                 categories: req.body.categories
             })
             const book = await newbook.save()
-            await BookCategory.updateMany({ '_id': book.categories }, { $push: { books: book._id } });
+            await BookCategory.updateMany({ _id: { $in: book.categories } }, { $push: { books: book._id } });
             res.status(200).json(book)
         }
         catch (err) {
@@ -67,7 +70,7 @@ router.post("/addbook", async (req, res) => {
 
 /* Addding book */
 router.put("/updatebook/:id", async (req, res) => {
-    if (req.body.isAdmin) {
+    if (req.body.isAdmin === true) {
         try {
             await Book.findByIdAndUpdate(req.params.id, {
                 $set: req.body,
@@ -85,12 +88,15 @@ router.put("/updatebook/:id", async (req, res) => {
 
 /* Remove book  */
 router.delete("/removebook/:id", async (req, res) => {
-    if (req.body.isAdmin) {
+    if (req.body.isAdmin === true) {
         try {
             const _id = req.params.id
             const book = await Book.findOne({ _id })
+            if (!book) {
+                return res.status(404).json("Book not found");
+            }
             await book.remove()
-            await BookCategory.updateMany({ '_id': book.categories }, { $pull: { books: book._id } });
+            await BookCategory.updateMany({ _id: { $in: book.categories } }, { $pull: { books: book._id } });
             res.status(200).json("Book has been deleted");
         } catch (err) {
             return res.status(504).json(err);

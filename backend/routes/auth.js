@@ -7,6 +7,10 @@ const router = express.Router();
 /* User Registration */
 router.post("/register", async (req, res) => {
   try {
+    if (!req.body.password || !req.body.email || !req.body.userFullName) {
+      return res.status(400).json("Missing required fields");
+    }
+
     /* Salting and Hashing the Password */
     const salt = await bcrypt.genSalt(10);
     const hashedPass = await bcrypt.hash(req.body.password, salt);
@@ -24,39 +28,47 @@ router.post("/register", async (req, res) => {
       mobileNumber: req.body.mobileNumber,
       email: req.body.email,
       password: hashedPass,
-      isAdmin: req.body.isAdmin,
+      isAdmin: req.body.isAdmin === true,
     });
 
     /* Save User and Return */
     const user = await newuser.save();
-    res.status(200).json(user);
+    const { password, ...other } = user._doc;
+    res.status(200).json(other);
   } catch (err) {
     console.log(err);
+    res.status(500).json("Unable to register user");
   }
 });
 
 /* User Login */
 router.post("/signin", async (req, res) => {
   try {
-    console.log(req.body, "req");
-    const user = req.body.admissionId
-      ? await User.findOne({
-          admissionId: req.body.admissionId,
-        })
-      : await User.findOne({
-          employeeId: req.body.employeeId,
-        });
+    const { admissionId, employeeId, password } = req.body;
+    if ((!admissionId && !employeeId) || !password) {
+      return res
+        .status(400)
+        .json("Admission/Employee ID and password are required");
+    }
 
-    console.log(user, "user");
+    const user = admissionId
+      ? await User.findOne({ admissionId })
+      : await User.findOne({ employeeId });
 
-    !user && res.status(404).json("User not found");
+    if (!user) {
+      return res.status(404).json("User not found");
+    }
 
-    const validPass = await bcrypt.compare(req.body.password, user.password);
-    !validPass && res.status(400).json("Wrong Password");
+    const validPass = await bcrypt.compare(password, user.password);
+    if (!validPass) {
+      return res.status(400).json("Wrong Password");
+    }
 
-    res.status(200).json(user);
+    const { password: hashedPassword, ...other } = user._doc;
+    res.status(200).json(other);
   } catch (err) {
     console.log(err);
+    res.status(500).json("Unable to sign in");
   }
 });
 

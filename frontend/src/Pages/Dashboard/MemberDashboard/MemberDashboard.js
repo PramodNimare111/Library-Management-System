@@ -22,6 +22,7 @@ function MemberDashboard() {
   const API_URL = process.env.REACT_APP_API_URL;
   const { user } = useContext(AuthContext);
   const [memberDetails, setMemberDetails] = useState(null);
+  const [rank, setRank] = useState("-");
 
   useEffect(() => {
     const getMemberDetails = async () => {
@@ -36,6 +37,24 @@ function MemberDashboard() {
     };
     getMemberDetails();
   }, [API_URL, user]);
+
+  useEffect(() => {
+    const getMemberRank = async () => {
+      try {
+        const response = await axios.get(API_URL + "api/users/allmembers");
+        const members = response.data
+          .filter((member) => !member.isAdmin)
+          .sort((a, b) => (b.points || 0) - (a.points || 0));
+        const index = members.findIndex((member) => member._id === user._id);
+        if (index !== -1) {
+          setRank(index + 1);
+        }
+      } catch (err) {
+        console.log("Error in fetching the member rank");
+      }
+    };
+    getMemberRank();
+  }, [API_URL, user._id]);
 
   const logout = () => {
     localStorage.removeItem("user");
@@ -88,7 +107,7 @@ function MemberDashboard() {
             <LocalLibraryIcon className="dashboard-option-icon" /> Active
           </a>
           <a
-            href="#reservedbook@member"
+            href="#reservedbooks@member"
             className={`dashboard-option ${
               active === "reserved" ? "clicked" : ""
             }`}
@@ -198,7 +217,7 @@ function MemberDashboard() {
                       marginTop: "15px",
                     }}
                   >
-                    540
+                    {memberDetails?.points}
                   </p>
                 </div>
                 <div className="dashboard-title-line"></div>
@@ -216,7 +235,7 @@ function MemberDashboard() {
                       marginTop: "15px",
                     }}
                   >
-                    {memberDetails?.points}
+                    {rank}
                   </p>
                 </div>
               </div>

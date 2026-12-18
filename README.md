@@ -368,9 +368,8 @@ sequenceDiagram
     API-->>UI: bookCountAvailable
     alt copies available (or reserving)
         UI->>API: POST /api/transactions/add-transaction
-        API->>DB: Save transaction, push id to book.transactions
-        UI->>API: PUT /api/users/:txId/move-to-activetransactions
-        UI->>API: PUT /api/books/updatebook/:id (count − 1)
+        API->>DB: Check availability, decrement copies, save transaction, link book + member
+        API-->>UI: Created transaction
         UI-->>Admin: "Transaction was Successful 🎉"
     else no copies left
         UI-->>Admin: "The book is not available"
@@ -389,14 +388,9 @@ sequenceDiagram
     participant API as Express API
 
     Admin->>UI: Select member and transaction → Return
-    UI->>API: PUT update-transaction (status = Completed, returnDate = today)
-    alt returned after due date
-        UI->>API: PUT updateuser (points − 10)
-    else on time
-        UI->>API: PUT updateuser (points + 10)
-    end
-    UI->>API: PUT updatebook (count + 1)
-    UI->>API: PUT /users/:txId/move-to-prevtransactions
+    UI->>API: PUT /api/transactions/update-transaction/:id (status = Completed)
+    API->>DB: Set returnDate, adjust points (±10), restore copy count, move transaction to history
+    API-->>UI: Success
     UI-->>Admin: "Book returned to the library successfully"
 ```
 

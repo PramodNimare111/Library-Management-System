@@ -1,5 +1,6 @@
 import express from "express";
 import User from "../models/User.js";
+import bcrypt from "bcrypt";
 
 const router = express.Router()
 
@@ -7,6 +8,9 @@ const router = express.Router()
 router.get("/getuser/:id", async (req, res) => {
     try {
         const user = await User.findById(req.params.id).populate("activeTransactions").populate("prevTransactions")
+        if (!user) {
+            return res.status(404).json("User not found");
+        }
         const { password, updatedAt, ...other } = user._doc;
         res.status(200).json(other);
     } 
@@ -18,7 +22,7 @@ router.get("/getuser/:id", async (req, res) => {
 /* Getting all members in the library */
 router.get("/allmembers", async (req,res)=>{
     try{
-        const users = await User.find({}).populate("activeTransactions").populate("prevTransactions").sort({_id:-1})
+        const users = await User.find({}).select("-password").populate("activeTransactions").populate("prevTransactions").sort({_id:-1})
         res.status(200).json(users)
     }
     catch(err){
@@ -28,18 +32,43 @@ router.get("/allmembers", async (req,res)=>{
 
 /* Update user by id */
 router.put("/updateuser/:id", async (req, res) => {
-    if (req.body.userId === req.params.id || req.body.isAdmin) {
+    if (req.body.userId === req.params.id || req.body.isAdmin === true) {
+        const updates = {};
+        const allowedFields = [
+            "userType",
+            "userFullName",
+            "admissionId",
+            "employeeId",
+            "age",
+            "gender",
+            "dob",
+            "address",
+            "mobileNumber",
+            "email",
+            "photo",
+        ];
+        allowedFields.forEach((field) => {
+            if (req.body[field] !== undefined) {
+                updates[field] = req.body[field];
+            }
+        });
+
+        /* Only admins can adjust reward points */
+        if (req.body.isAdmin === true && req.body.points !== undefined) {
+            updates.points = req.body.points;
+        }
+
         if (req.body.password) {
             try {
                 const salt = await bcrypt.genSalt(10);
-                req.body.password = await bcrypt.hash(req.body.password, salt);
+                updates.password = await bcrypt.hash(req.body.password, salt);
             } catch (err) {
                 return res.status(500).json(err);
             }
         }
         try {
-            const user = await User.findByIdAndUpdate(req.params.id, {
-                $set: req.body,
+            await User.findByIdAndUpdate(req.params.id, {
+                $set: updates,
             });
             res.status(200).json("Account has been updated");
         } catch (err) {
@@ -53,9 +82,12 @@ router.put("/updateuser/:id", async (req, res) => {
 
 /* Adding transaction to active transactions list */
 router.put("/:id/move-to-activetransactions" , async (req,res)=>{
-    if(req.body.isAdmin){
+    if(req.body.isAdmin === true){
         try{
             const user = await User.findById(req.body.userId);
+            if (!user) {
+                return res.status(404).json("User not found");
+            }
             await user.updateOne({$push:{activeTransactions:req.params.id}})
             res.status(200).json("Added to Active Transaction")
         }
@@ -70,9 +102,12 @@ router.put("/:id/move-to-activetransactions" , async (req,res)=>{
 
 /* Adding transaction to previous transactions list and removing from active transactions list */
 router.put("/:id/move-to-prevtransactions", async (req,res)=>{
-    if(req.body.isAdmin){
+    if(req.body.isAdmin === true){
         try{
             const user = await User.findById(req.body.userId);
+            if (!user) {
+                return res.status(404).json("User not found");
+            }
             await user.updateOne({$pull:{activeTransactions:req.params.id}})
             await user.updateOne({$push:{prevTransactions:req.params.id}})
             res.status(200).json("Added to Prev transaction Transaction")
@@ -88,7 +123,7 @@ router.put("/:id/move-to-prevtransactions", async (req,res)=>{
 
 /* Delete user by id */
 router.delete("/deleteuser/:id", async (req, res) => {
-    if (req.body.userId === req.params.id || req.body.isAdmin) {
+    if (req.body.userId === req.params.id || req.body.isAdmin === true) {
         try {
             await User.findByIdAndDelete(req.params.id);
             res.status(200).json("Account has been deleted");
