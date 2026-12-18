@@ -17,6 +17,9 @@ import GetMember from './Components/GetMember';
 import AssignmentReturnIcon from '@material-ui/icons/AssignmentReturn';
 import Return from './Components/Return';
 import PowerSettingsNewIcon from '@material-ui/icons/PowerSettingsNew';
+import CategoryIcon from '@material-ui/icons/Category';
+import AddCategory from './Components/AddCategory';
+import AdminProfile from './Components/AdminProfile';
 
 
 /* Semantic UI Dropdown Styles Import */
@@ -27,7 +30,7 @@ document.head.appendChild(styleLink);
 
 function AdminDashboard() {
 
-    const [active, setActive] = useState("addbooks")
+    const [active, setActive] = useState("profile")
     const [sidebar, setSidebar] = useState(false)
 
     /* Logout Function*/
@@ -54,6 +57,7 @@ function AdminDashboard() {
                     </div>
                     <p className={`dashboard-option ${active === "profile" ? "clicked" : ""}`} onClick={() => { setActive("profile"); setSidebar(false) }}><AccountCircleIcon className='dashboard-option-icon' /> Profile</p>
                     <p className={`dashboard-option ${active === "addbook" ? "clicked" : ""}`} onClick={() => { setActive("addbook"); setSidebar(false) }}><BookIcon className='dashboard-option-icon' />Add Book</p>
+                    <p className={`dashboard-option ${active === "addcategory" ? "clicked" : ""}`} onClick={() => { setActive("addcategory"); setSidebar(false) }}><CategoryIcon className='dashboard-option-icon' /> Add Category </p>
                     <p className={`dashboard-option ${active === "addtransaction" ? "clicked" : ""}`} onClick={() => { setActive("addtransaction"); setSidebar(false) }}><ReceiptIcon className='dashboard-option-icon' /> Add Transaction </p>
                     <p className={`dashboard-option ${active === "getmember" ? "clicked" : ""}`} onClick={() => { setActive("getmember"); setSidebar(false) }}><AccountBoxIcon className='dashboard-option-icon' /> Get Member </p>
                     <p className={`dashboard-option ${active === "addmember" ? "clicked" : ""}`} onClick={() => { setActive("addmember"); setSidebar(false) }}><PersonAddIcon className='dashboard-option-icon' /> Add Member </p>
@@ -62,8 +66,14 @@ function AdminDashboard() {
 
                 </div>
                 <div className="dashboard-option-content">
+                    <div className="dashboard-addbooks-content" style={active !== "profile" ? { display: 'none' } : {}}>
+                        <AdminProfile />
+                    </div>
                     <div className="dashboard-addbooks-content" style={active !== "addbook" ? { display: 'none' } : {}}>
                         <AddBook />
+                    </div>
+                    <div className="dashboard-addbooks-content" style={active !== "addcategory" ? { display: 'none' } : {}}>
+                        <AddCategory />
                     </div>
                     <div className="dashboard-transactions-content" style={active !== "addtransaction" ? { display: 'none' } : {}}>
                         <AddTransaction />
