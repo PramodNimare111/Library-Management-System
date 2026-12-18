@@ -283,6 +283,41 @@ describe("points, fines and blocking", () => {
     expect(bookAfter.bookCountAvailable).toBe(1);
   });
 
+  it("always issues from the current date without needing a date from the client", async () => {
+    const first = await createMember();
+    const firstBook = await createBook(2);
+    const today = dateStr(0);
+
+    /* No date supplied at all */
+    const withoutDate = await request(app)
+      .post("/api/transactions/add-transaction")
+      .send({
+        isAdmin: true,
+        bookId: firstBook._id.toString(),
+        borrowerId: first._id.toString(),
+        transactionType: "Issued",
+      });
+    expect(withoutDate.status).toBe(200);
+    expect(withoutDate.body.fromDate).toBe(today);
+    expect(withoutDate.body.toDate).toBe(dueDateFor(today));
+
+    /* A stale date from the client is ignored too */
+    const second = await createMember();
+    const secondBook = await createBook(2);
+    const withOldDate = await request(app)
+      .post("/api/transactions/add-transaction")
+      .send({
+        isAdmin: true,
+        bookId: secondBook._id.toString(),
+        borrowerId: second._id.toString(),
+        transactionType: "Issued",
+        fromDate: dateStr(-5),
+      });
+    expect(withOldDate.status).toBe(200);
+    expect(withOldDate.body.fromDate).toBe(today);
+    expect(withOldDate.body.toDate).toBe(dueDateFor(today));
+  });
+
   it("deducts overdue points, charges Rs.500 at -100 and blocks until paid", async () => {
     const member = await createMember();
     const book = await createBook(2);

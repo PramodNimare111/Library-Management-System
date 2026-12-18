@@ -23,6 +23,8 @@ const startOfToday = () => {
     return today
 }
 
+const todayApiDate = () => moment(new Date()).format("MM/DD/YYYY")
+
 /* An approved reservation can be turned into an issue on its reservation date */
 const reservationIssueState = (reservedTransaction) => {
     if (!reservedTransaction) {
@@ -100,10 +102,20 @@ function AddTransaction() {
     /* Adding a Transaction */
     const addTransaction = async (e) => {
         e.preventDefault()
-        if (bookId === "" || borrowerId === "" || transactionType === "" || fromDate === null) {
+        if (
+            bookId === "" ||
+            borrowerId === "" ||
+            transactionType === "" ||
+            (transactionType === "Reserved" && fromDate === null)
+        ) {
             alert("Fields must not be empty")
             return
         }
+
+        /* Issued books always start today; only reservations pick a date */
+        const effectiveFromDate = transactionType === "Issued"
+            ? todayApiDate()
+            : fromDateString
 
         setIsLoading(true)
         try {
@@ -148,7 +160,7 @@ function AddTransaction() {
                 borrowerName: borrowerData.userFullName,
                 bookName: bookData.bookName,
                 transactionType: transactionType,
-                fromDate: fromDateString,
+                fromDate: effectiveFromDate,
                 isAdmin: user.isAdmin
             }
 
@@ -466,18 +478,28 @@ function AddTransaction() {
                 </div>
                 <br />
 
-                <label className="transaction-form-label" htmlFor="from-date">Issue / Reservation Date<span className="required-field">*</span></label><br />
-                <DatePicker
-                    className="date-picker"
-                    placeholderText="MM/DD/YYYY"
-                    selected={fromDate}
-                    onChange={(date) => { setFromDate(date); setFromDateString(moment(date).format("MM/DD/YYYY")) }}
-                    minDate={new Date()}
-                    dateFormat="MM/dd/yyyy"
-                />
-                {fromDate && (
+                {transactionType === "Reserved" && (
+                    <>
+                        <label className="transaction-form-label" htmlFor="from-date">Reservation Date<span className="required-field">*</span></label><br />
+                        <DatePicker
+                            className="date-picker"
+                            placeholderText="MM/DD/YYYY"
+                            selected={fromDate}
+                            onChange={(date) => { setFromDate(date); setFromDateString(moment(date).format("MM/DD/YYYY")) }}
+                            minDate={new Date()}
+                            dateFormat="MM/dd/yyyy"
+                        />
+                        {fromDate && (
+                            <p className="transaction-due-note">
+                                Book will be due on <b>{moment(fromDate).add(10, "days").format("MM/DD/YYYY")}</b> (10 day loan period).
+                            </p>
+                        )}
+                    </>
+                )}
+                {transactionType === "Issued" && (
                     <p className="transaction-due-note">
-                        Book will be due on <b>{moment(fromDate).add(10, "days").format("MM/DD/YYYY")}</b> (10 day loan period).
+                        Issue date: <b>{todayApiDate()}</b> (today) — book will be due on{" "}
+                        <b>{moment().add(10, "days").format("MM/DD/YYYY")}</b> (10 day loan period).
                     </p>
                 )}
 

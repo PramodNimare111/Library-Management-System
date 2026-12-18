@@ -28,18 +28,24 @@ router.post("/add-transaction", async (req, res) => {
         }
 
         const { bookId, borrowerId, transactionType, fromDate } = req.body
-        if (!bookId || !borrowerId || !transactionType || !fromDate) {
+        if (!bookId || !borrowerId || !transactionType) {
             return res.status(400).json("Missing required fields")
         }
         if (!["Issued", "Reserved"].includes(transactionType)) {
             return res.status(400).json("Invalid transaction type")
         }
-        if (!isValidDateString(fromDate)) {
+        if (transactionType === "Reserved" && !fromDate) {
+            return res.status(400).json("Missing required fields")
+        }
+        if (transactionType === "Reserved" && !isValidDateString(fromDate)) {
             return res.status(400).json("Invalid date (expected MM/DD/YYYY)")
         }
 
-        /* Books are always issued/reserved for a fixed loan period from the given date */
-        const issueDate = formatDate(parseDate(fromDate))
+        /* An issued book always starts today - any client supplied date is
+           ignored. Reservations keep the chosen reservation date. */
+        const issueDate = transactionType === "Issued"
+            ? formatDate(new Date())
+            : formatDate(parseDate(fromDate))
         const toDate = dueDateFor(issueDate)
 
         const borrower = await User.findById(borrowerId)
