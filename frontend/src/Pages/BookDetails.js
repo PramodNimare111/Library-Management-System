@@ -46,7 +46,7 @@ function BookDetails() {
 
   const [book, setBook] = useState(null);
   const [categories, setCategories] = useState([]);
-  const [myRequest, setMyRequest] = useState(null);
+  const [myRequests, setMyRequests] = useState([]);
   const [memberDetails, setMemberDetails] = useState(null);
   const [reserveDate, setReserveDate] = useState("");
   const [message, setMessage] = useState("");
@@ -78,10 +78,7 @@ function BookDetails() {
           axios.get(API_URL + "api/reservations/user/" + user._id),
           axios.get(API_URL + "api/users/getuser/" + user._id),
         ]);
-        const forThisBook = requestRes.data.find(
-          (request) => request.bookId === id
-        );
-        setMyRequest(forThisBook || null);
+        setMyRequests(requestRes.data);
         setMemberDetails(userRes.data);
       } catch (err) {
         console.log(err);
@@ -117,7 +114,7 @@ function BookDetails() {
           reserveDate: toApiDate(reserveDate),
         }
       );
-      setMyRequest(response.data);
+      setMyRequests((prev) => [response.data, ...prev]);
       setMessage("Request sent! Waiting for the admin to approve it.");
       setReserveDate("");
     } catch (err) {
@@ -148,11 +145,45 @@ function BookDetails() {
     );
   }
 
+  const myRequest =
+    myRequests.find((request) => request.bookId === id) || null;
+
   const available = book.bookCountAvailable > 0;
   const fineDue = memberDetails?.fineDue || 0;
   const hasUnpaidFine = fineDue > 0;
   const isPending = myRequest && myRequest.status === "Pending";
   const isApproved = myRequest && myRequest.status === "Approved";
+
+  const activeTransactions = memberDetails?.activeTransactions || [];
+  const activeReservedTransaction = activeTransactions.find(
+    (transaction) =>
+      transaction.transactionType === "Reserved" &&
+      transaction.transactionStatus === "Active"
+  );
+  const activeRequest = myRequests.find(
+    (request) => request.status === "Pending" || request.status === "Approved"
+  );
+
+  /* One reserved book per member (pending/approved request or active reservation) */
+  const hasReservationForThisBook =
+    isPending ||
+    isApproved ||
+    (activeReservedTransaction && activeReservedTransaction.bookId === id);
+  const reservationElsewhere = hasReservationForThisBook
+    ? null
+    : activeReservedTransaction
+      ? {
+          bookName: activeReservedTransaction.bookName,
+          date: activeReservedTransaction.fromDate,
+          status: "Reserved",
+        }
+      : activeRequest
+        ? {
+            bookName: activeRequest.bookName,
+            date: activeRequest.reserveDate,
+            status: activeRequest.status,
+          }
+        : null;
 
   return (
     <div className="bookdetails-page">
@@ -248,7 +279,35 @@ function BookDetails() {
                   </p>
                 )}
 
-                {!isPending && !isApproved && available && !hasUnpaidFine && (
+                {!myRequest &&
+                  activeReservedTransaction &&
+                  activeReservedTransaction.bookId === id && (
+                    <p className="bookdetails-requeststatus approved">
+                      Your reservation: <b>Reserved</b> for{" "}
+                      {activeReservedTransaction.fromDate}
+                      <span className="bookdetails-statustext">
+                        Collect the book on your reservation date. If it is
+                        not collected by then, the copy is returned to the
+                        library for others.
+                      </span>
+                    </p>
+                  )}
+
+                {reservationElsewhere && (
+                  <p className="bookdetails-notice">
+                    You already have an ongoing reservation for{" "}
+                    <b>{reservationElsewhere.bookName}</b>
+                    {reservationElsewhere.date
+                      ? ` (${reservationElsewhere.date})`
+                      : ""}
+                    . A member can reserve only one book at a time.
+                  </p>
+                )}
+
+                {!hasReservationForThisBook &&
+                  !reservationElsewhere &&
+                  available &&
+                  !hasUnpaidFine && (
                   <form
                     className="bookdetails-form"
                     onSubmit={requestReservation}

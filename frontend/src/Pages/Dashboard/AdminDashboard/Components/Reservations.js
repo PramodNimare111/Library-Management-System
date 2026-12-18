@@ -87,6 +87,9 @@ function Reservations() {
         if (request.borrowerFineDue > 0) {
             return `Borrower has an unpaid fine of Rs.${request.borrowerFineDue}`
         }
+        if (request.borrowerHasReserved) {
+            return "Borrower already has a reserved book - only one reservation per member"
+        }
         if (request.bookCountAvailable <= 0) {
             return "No copies available"
         }
@@ -99,6 +102,9 @@ function Reservations() {
     const issueBlockReason = (request) => {
         if (request.borrowerFineDue > 0) {
             return `Borrower has an unpaid fine of Rs.${request.borrowerFineDue}`
+        }
+        if (request.borrowerHasIssued) {
+            return "Borrower already has an issued book - return it before issuing another"
         }
         if (isFutureReserveDate(request.reserveDate)) {
             return `This reservation can only be issued on ${request.reserveDate}`
@@ -136,6 +142,7 @@ function Reservations() {
                 <b>Flow:</b> Approve a pending request (holds one copy) → on the reservation date click <b>Issue Book</b>
                 to hand the book to the member (due 10 days later). If the book is not issued on the reservation date,
                 the reservation expires automatically and the copy becomes available to others.
+                A member can have only one reserved and one issued book at a time.
             </p>
 
             {message && <p className="reservation-message">{message}</p>}
@@ -167,6 +174,12 @@ function Reservations() {
                                     {request.borrowerName}
                                     {request.borrowerFineDue > 0 && (
                                         <span className="reservation-fine-badge">Fine Rs.{request.borrowerFineDue} unpaid</span>
+                                    )}
+                                    {request.status === "Pending" && request.borrowerHasReserved && (
+                                        <span className="reservation-active-badge">Already has a reserved book</span>
+                                    )}
+                                    {request.status === "Approved" && request.borrowerHasIssued && (
+                                        <span className="reservation-active-badge">Already has an issued book</span>
                                     )}
                                 </td>
                                 <td>{request.bookName}</td>

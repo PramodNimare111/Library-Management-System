@@ -13,6 +13,11 @@ import {
     parseDate
 } from "../utils/dateHelpers.js"
 import { applyReturnOutcome } from "../utils/points.js"
+import {
+    findActiveIssued,
+    findActiveReserved,
+    findOngoingReservationRequest
+} from "../utils/loanRules.js"
 
 const router = express.Router()
 
@@ -45,6 +50,97 @@ router.post("/add-transaction", async (req, res) => {
             return res.status(403).json(
                 `Borrower has an unpaid fine of Rs.${borrower.fineDue}. Clear the fine before issuing or reserving books.`
             )
+        }
+
+        /* One active Reserved book per member. A member can still issue a
+           (different) book while holding a reservation. */
+        if (transactionType === "Reserved") {
+            const [activeReserved, ongoingRequest] = await Promise.all([
+                findActiveReserved(borrower._id),
+                findOngoingReservationRequest(borrower._id)
+            ])
+            if (activeReserved) {
+                return res.status(400).json(
+                    `Borrower already has a reserved book "${activeReserved.bookName}". A member can reserve only one book at a time.`
+                )
+            }
+            if (ongoingRequest) {
+                return res.status(400).json(
+                    `Borrower already has a ${ongoingRequest.status.toLowerCase()} reservation request for "${ongoingRequest.bookName}". A member can reserve only one book at a time.`
+                )
+            }
+        }
+
+        /* Issuing a reserved book from here converts the member's existing
+           Reserved transaction instead of taking another copy. */
+        let reservedToConvert = null
+        if (transactionType === "Issued") {
+            const activeIssued = await findActiveIssued(borrower._id)
+            if (activeIssued) {
+                return res.status(400).json(
+                    `Borrower already has an issued book "${activeIssued.bookName}" (due ${activeIssued.toDate}). A member can have only one issued book at a time.`
+                )
+            }
+
+            const activeReserved = await findActiveReserved(borrower._id)
+            if (activeReserved && String(activeReserved.bookId) === String(bookId)) {
+                const linkedRequest =
+                    (await ReserveRequest.findOne({
+                        transactionId: activeReserved._id,
+                        status: "Approved"
+                    })) ||
+                    (await ReserveRequest.findOne({
+                        bookId: activeReserved.bookId,
+                        userId: borrower._id,
+                        status: "Approved"
+                    }))
+
+                if (linkedRequest) {
+                    const reserveDate = linkedRequest.reserveDate || linkedRequest.fromDate
+                    if (!reserveDate || !isValidDateString(reserveDate)) {
+                        return res.status(400).json("Invalid reservation date on this reservation")
+                    }
+                    if (isPastDate(reserveDate)) {
+                        return res.status(400).json("The reservation date has passed and the request has expired")
+                    }
+                    if (isFutureDate(reserveDate)) {
+                        return res.status(400).json(`This reservation can only be issued on ${reserveDate}`)
+                    }
+                }
+                reservedToConvert = { transaction: activeReserved, linkedRequest }
+            }
+        }
+
+        if (reservedToConvert) {
+            const issuedTransaction = await BookTransaction.findOneAndUpdate(
+                {
+                    _id: reservedToConvert.transaction._id,
+                    transactionType: "Reserved",
+                    transactionStatus: "Active"
+                },
+                {
+                    $set: {
+                        transactionType: "Issued",
+                        fromDate: issueDate,
+                        toDate
+                    }
+                },
+                { new: true }
+            )
+            if (!issuedTransaction) {
+                return res.status(400).json("This reservation is no longer active and cannot be issued")
+            }
+
+            if (reservedToConvert.linkedRequest) {
+                reservedToConvert.linkedRequest.status = "Fulfilled"
+                reservedToConvert.linkedRequest.transactionId = issuedTransaction._id
+                await reservedToConvert.linkedRequest.save()
+            }
+
+            return res.status(200).json({
+                ...issuedTransaction.toObject(),
+                convertedFromReservation: true
+            })
         }
 
         /* Atomically check availability and decrement the copy count */
@@ -179,6 +275,12 @@ router.put("/update-transaction/:id", async (req, res) => {
             if ((borrower.fineDue || 0) > 0) {
                 return res.status(403).json(
                     `Borrower has an unpaid fine of Rs.${borrower.fineDue}. Clear the fine before issuing books.`
+                )
+            }
+            const existingIssued = await findActiveIssued(borrower._id, transaction._id)
+            if (existingIssued) {
+                return res.status(400).json(
+                    `Borrower already has an issued book "${existingIssued.bookName}" (due ${existingIssued.toDate}). A member can have only one issued book at a time.`
                 )
             }
             const today = formatDate(new Date())

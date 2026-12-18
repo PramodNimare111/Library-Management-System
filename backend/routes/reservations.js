@@ -11,6 +11,11 @@ import {
     isValidDateString,
     parseDate
 } from "../utils/dateHelpers.js"
+import {
+    findActiveIssued,
+    findActiveReserved,
+    findOngoingReservationRequest
+} from "../utils/loanRules.js"
 
 const router = express.Router()
 
@@ -46,18 +51,24 @@ router.post("/request", async (req, res) => {
                 `You have an unpaid fine of Rs.${user.fineDue}. Pay it from your profile before reserving books.`
             )
         }
+        /* One reserved book per member: pending/approved requests and active
+           reservations both count */
+        const [activeReserved, ongoingRequest] = await Promise.all([
+            findActiveReserved(user._id),
+            findOngoingReservationRequest(user._id)
+        ])
+        if (activeReserved) {
+            return res.status(400).json(
+                `You already have "${activeReserved.bookName}" reserved. A member can reserve only one book at a time.`
+            )
+        }
+        if (ongoingRequest) {
+            return res.status(400).json(
+                `You already have a ${ongoingRequest.status.toLowerCase()} reservation request for "${ongoingRequest.bookName}". A member can reserve only one book at a time.`
+            )
+        }
         if (book.bookCountAvailable <= 0) {
             return res.status(400).json("No copies available right now")
-        }
-
-        /* One active request per member per book */
-        const existing = await ReserveRequest.findOne({
-            bookId: book._id,
-            userId: user._id,
-            status: { $in: ["Pending", "Approved"] }
-        })
-        if (existing) {
-            return res.status(400).json("You already have an active request for this book")
         }
 
         const request = await new ReserveRequest({
@@ -87,13 +98,27 @@ router.get("/all", async (req, res) => {
         const bookIds = [...new Set(requests.map((request) => String(request.bookId)))]
         const userIds = [...new Set(requests.map((request) => String(request.userId)))]
 
-        const [books, users] = await Promise.all([
+        const [books, users, activeTransactions] = await Promise.all([
             Book.find({ _id: { $in: bookIds } }).select("bookCountAvailable").lean(),
-            User.find({ _id: { $in: userIds } }).select("points fineDue").lean()
+            User.find({ _id: { $in: userIds } }).select("points fineDue").lean(),
+            BookTransaction.find({
+                borrowerId: { $in: userIds.map((id) => String(id)) },
+                transactionStatus: "Active"
+            }).select("borrowerId transactionType").lean()
         ])
 
         const bookMap = new Map(books.map((book) => [String(book._id), book]))
         const userMap = new Map(users.map((user) => [String(user._id), user]))
+
+        /* Active Issued / Reserved counts per borrower for the loan limit checks */
+        const activeByUser = new Map()
+        activeTransactions.forEach((transaction) => {
+            const key = String(transaction.borrowerId)
+            const counts = activeByUser.get(key) || { issued: 0, reserved: 0 }
+            if (transaction.transactionType === "Issued") counts.issued += 1
+            if (transaction.transactionType === "Reserved") counts.reserved += 1
+            activeByUser.set(key, counts)
+        })
 
         /* Position of each pending request for a book (oldest first = priority) */
         const pendingPositions = new Map()
@@ -114,6 +139,7 @@ router.get("/all", async (req, res) => {
         const enriched = requests.map((request) => {
             const book = bookMap.get(String(request.bookId))
             const borrower = userMap.get(String(request.userId))
+            const active = activeByUser.get(String(request.userId)) || { issued: 0, reserved: 0 }
             const available = book ? book.bookCountAvailable : 0
             const position = pendingPositions.get(String(request._id)) || null
 
@@ -130,7 +156,11 @@ router.get("/all", async (req, res) => {
                    until a copy frees up */
                 isOverbooked: request.status === "Pending" && position !== null && position > available,
                 borrowerPoints: borrower?.points ?? 0,
-                borrowerFineDue: borrower?.fineDue ?? 0
+                borrowerFineDue: borrower?.fineDue ?? 0,
+                borrowerActiveIssued: active.issued,
+                borrowerActiveReserved: active.reserved,
+                borrowerHasIssued: active.issued > 0,
+                borrowerHasReserved: active.reserved > 0
             }
         })
 
@@ -182,6 +212,14 @@ router.put("/:id/approve", async (req, res) => {
         if ((borrower.fineDue || 0) > 0) {
             return res.status(403).json(
                 `Borrower has an unpaid fine of Rs.${borrower.fineDue} and cannot be issued or reserve books`
+            )
+        }
+
+        /* A member can have only one reserved book at a time */
+        const activeReserved = await findActiveReserved(borrower._id)
+        if (activeReserved) {
+            return res.status(400).json(
+                `Borrower already has a reserved book "${activeReserved.bookName}". A member can reserve only one book at a time.`
             )
         }
 
@@ -279,6 +317,14 @@ router.put("/:id/issue", async (req, res) => {
         if ((borrower.fineDue || 0) > 0) {
             return res.status(403).json(
                 `Borrower has an unpaid fine of Rs.${borrower.fineDue}. Clear the fine before issuing books.`
+            )
+        }
+
+        /* Only one issued book per member at a time */
+        const activeIssued = await findActiveIssued(borrower._id)
+        if (activeIssued) {
+            return res.status(400).json(
+                `Borrower already has an issued book "${activeIssued.bookName}" (due ${activeIssued.toDate}). A member can have only one issued book at a time.`
             )
         }
 

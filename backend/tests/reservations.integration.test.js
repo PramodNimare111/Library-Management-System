@@ -360,3 +360,258 @@ describe("points, fines and blocking", () => {
     expect(returnedBook.bookCountAvailable).toBe(2);
   });
 });
+
+describe("one issued and one reserved per member", () => {
+  it("allows one issued and one reserved at the same time and blocks extras", async () => {
+    const member = await createMember();
+    const issuedBook = await createBook(2);
+    const reservedBook = await createBook(2);
+    const extraBook = await createBook(2);
+    const today = dateStr(0);
+
+    const issueRes = await request(app)
+      .post("/api/transactions/add-transaction")
+      .send({
+        isAdmin: true,
+        bookId: issuedBook._id.toString(),
+        borrowerId: member._id.toString(),
+        transactionType: "Issued",
+        fromDate: today,
+      });
+    expect(issueRes.status).toBe(200);
+
+    const reserveRes = await request(app)
+      .post("/api/transactions/add-transaction")
+      .send({
+        isAdmin: true,
+        bookId: reservedBook._id.toString(),
+        borrowerId: member._id.toString(),
+        transactionType: "Reserved",
+        fromDate: today,
+      });
+    expect(reserveRes.status).toBe(200);
+
+    /* A second issued book is blocked */
+    const secondIssue = await request(app)
+      .post("/api/transactions/add-transaction")
+      .send({
+        isAdmin: true,
+        bookId: extraBook._id.toString(),
+        borrowerId: member._id.toString(),
+        transactionType: "Issued",
+        fromDate: today,
+      });
+    expect(secondIssue.status).toBe(400);
+    expect(secondIssue.body).toMatch(/already has an issued book/i);
+    expect((await Book.findById(extraBook._id)).bookCountAvailable).toBe(2);
+
+    /* A second reserved book is blocked */
+    const secondReserve = await request(app)
+      .post("/api/transactions/add-transaction")
+      .send({
+        isAdmin: true,
+        bookId: extraBook._id.toString(),
+        borrowerId: member._id.toString(),
+        transactionType: "Reserved",
+        fromDate: today,
+      });
+    expect(secondReserve.status).toBe(400);
+    expect(secondReserve.body).toMatch(/already has a reserved book/i);
+    expect((await Book.findById(extraBook._id)).bookCountAvailable).toBe(2);
+  });
+
+  it("allows only one pending/approved reservation request per member", async () => {
+    const member = await createMember();
+    const firstBook = await createBook(2);
+    const secondBook = await createBook(2);
+    const today = dateStr(0);
+
+    const firstReq = await requestReservation(firstBook._id, member._id, today);
+    expect(firstReq.status).toBe(200);
+
+    const secondReq = await requestReservation(secondBook._id, member._id, today);
+    expect(secondReq.status).toBe(400);
+    expect(secondReq.body).toMatch(/already have a pending reservation request/i);
+
+    await request(app)
+      .put(`/api/reservations/${firstReq.body._id}/approve`)
+      .send({ isAdmin: true });
+
+    /* While a reservation is active, direct admin reserving another book is blocked */
+    const adminReserve = await request(app)
+      .post("/api/transactions/add-transaction")
+      .send({
+        isAdmin: true,
+        bookId: secondBook._id.toString(),
+        borrowerId: member._id.toString(),
+        transactionType: "Reserved",
+        fromDate: today,
+      });
+    expect(adminReserve.status).toBe(400);
+    expect(adminReserve.body).toMatch(/already has a reserved book/i);
+
+    /* Legacy second pending request cannot be approved while one book is reserved */
+    const legacyRequest = await ReserveRequest.create({
+      bookId: secondBook._id,
+      userId: member._id,
+      bookName: secondBook.bookName,
+      borrowerName: member.userFullName,
+      reserveDate: today,
+      status: "Pending",
+    });
+    const approveLegacy = await request(app)
+      .put(`/api/reservations/${legacyRequest._id}/approve`)
+      .send({ isAdmin: true });
+    expect(approveLegacy.status).toBe(400);
+    expect(approveLegacy.body).toMatch(/already has a reserved book/i);
+  });
+
+  it("allows reserving while another book is issued (reserve then issue)", async () => {
+    const member = await createMember();
+    const firstBook = await createBook(2);
+    const secondBook = await createBook(2);
+    const today = dateStr(0);
+
+    const createRes = await requestReservation(firstBook._id, member._id, today);
+    expect(createRes.status).toBe(200);
+    const approveRes = await request(app)
+      .put(`/api/reservations/${createRes.body._id}/approve`)
+      .send({ isAdmin: true });
+    expect(approveRes.status).toBe(200);
+
+    const issueRes = await request(app)
+      .post("/api/transactions/add-transaction")
+      .send({
+        isAdmin: true,
+        bookId: secondBook._id.toString(),
+        borrowerId: member._id.toString(),
+        transactionType: "Issued",
+        fromDate: today,
+      });
+    expect(issueRes.status).toBe(200);
+    expect((await Book.findById(secondBook._id)).bookCountAvailable).toBe(1);
+  });
+});
+
+describe("issuing from an ongoing reservation in Add Transaction", () => {
+  it("converts the existing Reserved transaction instead of taking another copy", async () => {
+    const member = await createMember();
+    const book = await createBook(2);
+    const today = dateStr(0);
+
+    const createRes = await requestReservation(book._id, member._id, today);
+    expect(createRes.status).toBe(200);
+    const approveRes = await request(app)
+      .put(`/api/reservations/${createRes.body._id}/approve`)
+      .send({ isAdmin: true });
+    expect(approveRes.status).toBe(200);
+    const reservedTxnId = approveRes.body.transaction._id;
+
+    const issueRes = await request(app)
+      .post("/api/transactions/add-transaction")
+      .send({
+        isAdmin: true,
+        bookId: book._id.toString(),
+        borrowerId: member._id.toString(),
+        transactionType: "Issued",
+        fromDate: today,
+      });
+    expect(issueRes.status).toBe(200);
+    expect(issueRes.body.convertedFromReservation).toBe(true);
+    expect(issueRes.body._id).toBe(reservedTxnId);
+    expect(issueRes.body.transactionType).toBe("Issued");
+    expect(issueRes.body.fromDate).toBe(today);
+    expect(issueRes.body.toDate).toBe(dueDateFor(today));
+
+    /* Still only the reserved copy is held (no second deduction) */
+    expect((await Book.findById(book._id)).bookCountAvailable).toBe(1);
+    expect((await ReserveRequest.findById(createRes.body._id)).status).toBe("Fulfilled");
+    expect(
+      await BookTransaction.countDocuments({ borrowerId: member._id.toString() })
+    ).toBe(1);
+  });
+
+  it("blocks issuing reserved or new books when the member already has an issued book", async () => {
+    const member = await createMember();
+    const issuedBook = await createBook(2);
+    const reservedBook = await createBook(2);
+    const today = dateStr(0);
+
+    const issueRes = await request(app)
+      .post("/api/transactions/add-transaction")
+      .send({
+        isAdmin: true,
+        bookId: issuedBook._id.toString(),
+        borrowerId: member._id.toString(),
+        transactionType: "Issued",
+        fromDate: today,
+      });
+    expect(issueRes.status).toBe(200);
+
+    const createRes = await requestReservation(reservedBook._id, member._id, today);
+    expect(createRes.status).toBe(200);
+    const approveRes = await request(app)
+      .put(`/api/reservations/${createRes.body._id}/approve`)
+      .send({ isAdmin: true });
+    expect(approveRes.status).toBe(200);
+
+    /* Add Transaction Issue for the reserved book is blocked */
+    const convertInAdd = await request(app)
+      .post("/api/transactions/add-transaction")
+      .send({
+        isAdmin: true,
+        bookId: reservedBook._id.toString(),
+        borrowerId: member._id.toString(),
+        transactionType: "Issued",
+        fromDate: today,
+      });
+    expect(convertInAdd.status).toBe(400);
+    expect(convertInAdd.body).toMatch(/already has an issued book/i);
+
+    /* Reservations tab Issue Book is blocked */
+    const issueFromReservations = await request(app)
+      .put(`/api/reservations/${createRes.body._id}/issue`)
+      .send({ isAdmin: true });
+    expect(issueFromReservations.status).toBe(400);
+    expect(issueFromReservations.body).toMatch(/already has an issued book/i);
+
+    /* Return tab / update-transaction convert path is blocked */
+    const convertInReturn = await request(app)
+      .put(`/api/transactions/update-transaction/${approveRes.body.transaction._id}`)
+      .send({ isAdmin: true, transactionType: "Issued" });
+    expect(convertInReturn.status).toBe(400);
+    expect(convertInReturn.body).toMatch(/already has an issued book/i);
+
+    /* Reservation copy is still held and request still Approved */
+    expect((await Book.findById(reservedBook._id)).bookCountAvailable).toBe(1);
+    expect((await ReserveRequest.findById(createRes.body._id)).status).toBe("Approved");
+  });
+
+  it("reports borrower reservation limits in the admin reservation list", async () => {
+    const member = await createMember();
+    const issuedBook = await createBook(2);
+    const reservedBook = await createBook(2);
+    const today = dateStr(0);
+
+    await request(app)
+      .post("/api/transactions/add-transaction")
+      .send({
+        isAdmin: true,
+        bookId: issuedBook._id.toString(),
+        borrowerId: member._id.toString(),
+        transactionType: "Issued",
+        fromDate: today,
+      });
+    const createRes = await requestReservation(reservedBook._id, member._id, today);
+    await request(app)
+      .put(`/api/reservations/${createRes.body._id}/approve`)
+      .send({ isAdmin: true });
+
+    const allRes = await request(app).get("/api/reservations/all");
+    expect(allRes.status).toBe(200);
+    const row = allRes.body.find((item) => item._id === createRes.body._id);
+    expect(row.borrowerHasIssued).toBe(true);
+    expect(row.borrowerActiveIssued).toBe(1);
+    expect(row.borrowerActiveReserved).toBe(1);
+  });
+});
