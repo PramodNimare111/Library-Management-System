@@ -50,3 +50,12 @@ export const isPastDate = (dateString, now = new Date()) => {
   today.setHours(0, 0, 0, 0);
   return target < today;
 };
+
+/* True when the date (ignoring time) is after today */
+export const isFutureDate = (dateString, now = new Date()) => {
+  const target = parseDate(dateString);
+  target.setHours(0, 0, 0, 0);
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  return target > today;
+};

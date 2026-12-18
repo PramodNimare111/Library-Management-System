@@ -317,7 +317,8 @@
 }
 
 .reservation-approve,
-.reservation-reject {
+.reservation-reject,
+.reservation-issue {
   padding: 5px 12px;
   margin: 2px 4px;
   border: none;
@@ -336,13 +337,19 @@
   background-color: rgb(234, 68, 74);
 }
 
+.reservation-issue {
+  background-color: rgb(0, 121, 107);
+}
+
 .reservation-approve:hover,
-.reservation-reject:hover {
+.reservation-reject:hover,
+.reservation-issue:hover {
   opacity: 0.85;
 }
 
 .reservation-approve:disabled,
-.reservation-reject:disabled {
+.reservation-reject:disabled,
+.reservation-issue:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

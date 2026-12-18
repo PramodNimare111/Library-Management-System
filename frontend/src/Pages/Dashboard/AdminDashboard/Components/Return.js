@@ -158,7 +158,7 @@ function Return() {
                                     <td>{data.borrowerName}</td>
                                     <td>{data.fromDate}</td>
                                     <td>{data.toDate}</td>
-                                    <td><button onClick={()=>{convertToIssue(data._id)}}>Convert</button></td>
+                                    <td><button onClick={()=>{convertToIssue(data._id)}}>Issue Book</button></td>
                                 </tr>
                             )
                         })

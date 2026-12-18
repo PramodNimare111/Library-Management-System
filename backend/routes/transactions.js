@@ -7,6 +7,8 @@ import {
     daysOverdue,
     dueDateFor,
     formatDate,
+    isFutureDate,
+    isPastDate,
     isValidDateString,
     parseDate
 } from "../utils/dateHelpers.js"
@@ -132,6 +134,35 @@ router.put("/update-transaction/:id", async (req, res) => {
                 updates[field] = req.body[field]
             }
         })
+
+        /* Issuing a reserved book is only possible on the reservation date
+           (for reservations made through the reservation request flow) */
+        const wantsToIssueReserved =
+            transaction.transactionType === "Reserved" &&
+            updates.transactionType === "Issued"
+
+        if (wantsToIssueReserved) {
+            if (transaction.transactionStatus !== "Active") {
+                return res.status(400).json("Only active reservations can be issued")
+            }
+            const linkedRequest = await ReserveRequest.findOne({
+                transactionId: transaction._id
+            })
+            if (linkedRequest) {
+                if (linkedRequest.status !== "Approved") {
+                    return res.status(400).json(`Reservation is ${linkedRequest.status} and cannot be issued`)
+                }
+                const reserveDate = linkedRequest.reserveDate || linkedRequest.fromDate
+                if (reserveDate && isValidDateString(reserveDate)) {
+                    if (isPastDate(reserveDate)) {
+                        return res.status(400).json("The reservation date has passed and the request has expired")
+                    }
+                    if (isFutureDate(reserveDate)) {
+                        return res.status(400).json(`This reservation can only be issued on ${reserveDate}`)
+                    }
+                }
+            }
+        }
 
         /* Converting a reservation into an issued book: the loan starts today
            and is due after the fixed 10 day period */

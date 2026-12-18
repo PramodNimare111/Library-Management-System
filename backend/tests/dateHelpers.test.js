@@ -7,6 +7,7 @@ import {
   dueDateFor,
   isValidDateString,
   isPastDate,
+  isFutureDate,
   LOAN_PERIOD_DAYS,
 } from "../utils/dateHelpers.js";
 
@@ -67,5 +68,12 @@ describe("date helpers", () => {
     expect(isPastDate("12/18/2026", now)).toBe(false);
     expect(isPastDate("12/19/2026", now)).toBe(false);
     expect(isPastDate("12/17/2026", now)).toBe(true);
+  });
+
+  it("detects future dates by calendar day", () => {
+    const now = new Date(2026, 11, 18, 15, 30);
+    expect(isFutureDate("12/18/2026", now)).toBe(false);
+    expect(isFutureDate("12/17/2026", now)).toBe(false);
+    expect(isFutureDate("12/19/2026", now)).toBe(true);
   });
 });

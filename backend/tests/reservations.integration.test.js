@@ -122,6 +122,93 @@ describe("reservations with a single date", () => {
   });
 });
 
+describe("issuing a reserved book", () => {
+  it("issues an approved reservation on its reservation date with a 10 day due date", async () => {
+    const member = await createMember();
+    const book = await createBook(2);
+    const today = dateStr(0);
+
+    const createRes = await requestReservation(book._id, member._id, today);
+    expect(createRes.status).toBe(200);
+
+    const approveRes = await request(app)
+      .put(`/api/reservations/${createRes.body._id}/approve`)
+      .send({ isAdmin: true });
+    expect(approveRes.status).toBe(200);
+
+    const issueRes = await request(app)
+      .put(`/api/reservations/${createRes.body._id}/issue`)
+      .send({ isAdmin: true });
+    expect(issueRes.status).toBe(200);
+    expect(issueRes.body.request.status).toBe("Fulfilled");
+    expect(issueRes.body.transaction.transactionType).toBe("Issued");
+    expect(issueRes.body.transaction.fromDate).toBe(today);
+    expect(issueRes.body.transaction.toDate).toBe(dueDateFor(today));
+
+    const bookAfter = await Book.findById(book._id);
+    expect(bookAfter.bookCountAvailable).toBe(1);
+
+    const savedRequest = await ReserveRequest.findById(createRes.body._id);
+    expect(savedRequest.status).toBe("Fulfilled");
+
+    /* Already issued -> cannot issue again */
+    const secondIssue = await request(app)
+      .put(`/api/reservations/${createRes.body._id}/issue`)
+      .send({ isAdmin: true });
+    expect(secondIssue.status).toBe(400);
+  });
+
+  it("cannot issue before approval or before the reservation date", async () => {
+    const member = await createMember();
+    const book = await createBook(2);
+    const future = dateStr(1);
+
+    const createRes = await requestReservation(book._id, member._id, future);
+
+    const whilePending = await request(app)
+      .put(`/api/reservations/${createRes.body._id}/issue`)
+      .send({ isAdmin: true });
+    expect(whilePending.status).toBe(400);
+    expect(whilePending.body).toMatch(/Approve/i);
+
+    await request(app)
+      .put(`/api/reservations/${createRes.body._id}/approve`)
+      .send({ isAdmin: true });
+
+    const tooEarly = await request(app)
+      .put(`/api/reservations/${createRes.body._id}/issue`)
+      .send({ isAdmin: true });
+    expect(tooEarly.status).toBe(400);
+    expect(tooEarly.body).toContain(future);
+
+    const savedRequest = await ReserveRequest.findById(createRes.body._id);
+    expect(savedRequest.status).toBe("Approved");
+    const transaction = await BookTransaction.findById(savedRequest.transactionId);
+    expect(transaction.transactionType).toBe("Reserved");
+  });
+
+  it("blocks issuing when the borrower has an unpaid fine", async () => {
+    const member = await createMember();
+    const book = await createBook(2);
+    const today = dateStr(0);
+
+    const createRes = await requestReservation(book._id, member._id, today);
+    await request(app)
+      .put(`/api/reservations/${createRes.body._id}/approve`)
+      .send({ isAdmin: true });
+
+    await User.findByIdAndUpdate(member._id, {
+      $set: { points: -100, fineDue: 500 },
+    });
+
+    const issueRes = await request(app)
+      .put(`/api/reservations/${createRes.body._id}/issue`)
+      .send({ isAdmin: true });
+    expect(issueRes.status).toBe(403);
+    expect(issueRes.body).toMatch(/unpaid fine/i);
+  });
+});
+
 describe("reservation expiry", () => {
   it("releases the held copy when the book is not collected by the reservation date", async () => {
     const member = await createMember();

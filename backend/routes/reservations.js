@@ -6,6 +6,7 @@ import ReserveRequest from "../models/ReserveRequest.js"
 import {
     dueDateFor,
     formatDate,
+    isFutureDate,
     isPastDate,
     isValidDateString,
     parseDate
@@ -235,6 +236,103 @@ router.put("/:id/approve", async (req, res) => {
     catch (err) {
         console.log(err)
         res.status(500).json("Unable to approve the request")
+    }
+})
+
+/*
+ * Admin issues the reserved book to the member.
+ * The copy is already held by the approved reservation; issuing converts the
+ * Reserved transaction into an Issued one starting today (due in 10 days).
+ */
+router.put("/:id/issue", async (req, res) => {
+    try {
+        if (req.body.isAdmin !== true) {
+            return res.status(403).json("Only Admin can issue a reserved book")
+        }
+
+        const request = await ReserveRequest.findById(req.params.id)
+        if (!request) {
+            return res.status(404).json("Request not found")
+        }
+        if (request.status === "Pending") {
+            return res.status(400).json("Approve the reservation request before issuing the book")
+        }
+        if (request.status !== "Approved") {
+            return res.status(400).json(`Request is already ${request.status}`)
+        }
+
+        const reserveDate = request.reserveDate || request.fromDate
+        if (!reserveDate || !isValidDateString(reserveDate)) {
+            return res.status(400).json("Invalid reservation date on this request")
+        }
+        if (isPastDate(reserveDate)) {
+            return res.status(400).json("The reservation date has passed and the request has expired")
+        }
+        if (isFutureDate(reserveDate)) {
+            return res.status(400).json(`This reservation can only be issued on ${reserveDate}`)
+        }
+
+        const borrower = await User.findById(request.userId)
+        if (!borrower) {
+            return res.status(404).json("Borrower not found")
+        }
+        if ((borrower.fineDue || 0) > 0) {
+            return res.status(403).json(
+                `Borrower has an unpaid fine of Rs.${borrower.fineDue}. Clear the fine before issuing books.`
+            )
+        }
+
+        let transaction = null
+        if (request.transactionId) {
+            transaction = await BookTransaction.findById(request.transactionId)
+        }
+        if (!transaction) {
+            transaction = await BookTransaction.findOne({
+                bookId: request.bookId.toString(),
+                borrowerId: request.userId.toString(),
+                transactionType: "Reserved",
+                transactionStatus: "Active"
+            })
+        }
+        if (!transaction) {
+            return res.status(400).json("No reserved copy found for this request")
+        }
+
+        const today = formatDate(new Date())
+        const issuedTransaction = await BookTransaction.findOneAndUpdate(
+            {
+                _id: transaction._id,
+                transactionType: "Reserved",
+                transactionStatus: "Active"
+            },
+            {
+                $set: {
+                    transactionType: "Issued",
+                    fromDate: today,
+                    toDate: dueDateFor(today)
+                }
+            },
+            { new: true }
+        )
+        if (!issuedTransaction) {
+            return res.status(400).json("This reservation is no longer active and cannot be issued")
+        }
+
+        request.status = "Fulfilled"
+        if (!request.transactionId) {
+            request.transactionId = issuedTransaction._id
+        }
+        await request.save()
+
+        res.status(200).json({
+            message: `"${issuedTransaction.bookName}" issued to ${request.borrowerName}. Due on ${issuedTransaction.toDate}.`,
+            request,
+            transaction: issuedTransaction
+        })
+    }
+    catch (err) {
+        console.log(err)
+        res.status(500).json("Unable to issue the reserved book")
     }
 })
 

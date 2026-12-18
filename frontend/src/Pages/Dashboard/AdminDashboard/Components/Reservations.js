@@ -2,6 +2,16 @@ import React, { useCallback, useEffect, useState } from 'react'
 import "../AdminDashboard.css"
 import axios from "axios"
 
+const isFutureReserveDate = (dateString) => {
+    if (!dateString) return false
+    const [month, day, year] = dateString.split("/").map(Number)
+    const target = new Date(year, month - 1, day)
+    target.setHours(0, 0, 0, 0)
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    return target > today
+}
+
 function Reservations() {
 
     const API_URL = process.env.REACT_APP_API_URL
@@ -40,6 +50,23 @@ function Reservations() {
         setIsLoading(false)
     }
 
+    const issueBook = async (request) => {
+        setIsLoading(true)
+        setMessage("")
+        try {
+            const response = await axios.put(API_URL + `api/reservations/${request._id}/issue`, {
+                isAdmin: true
+            })
+            setMessage(response.data.message || `"${request.bookName}" issued successfully`)
+            await loadRequests()
+        }
+        catch (err) {
+            const reason = err.response?.data
+            setMessage(typeof reason === "string" ? reason : "Unable to issue the reserved book")
+        }
+        setIsLoading(false)
+    }
+
     /* Books where pending requests outnumber the copies on the shelf */
     const conflicts = (() => {
         const map = {}
@@ -65,6 +92,16 @@ function Reservations() {
         }
         if (request.isOverbooked) {
             return "Overbooked - waitlist (not enough copies)"
+        }
+        return ""
+    }
+
+    const issueBlockReason = (request) => {
+        if (request.borrowerFineDue > 0) {
+            return `Borrower has an unpaid fine of Rs.${request.borrowerFineDue}`
+        }
+        if (isFutureReserveDate(request.reserveDate)) {
+            return `This reservation can only be issued on ${request.reserveDate}`
         }
         return ""
     }
@@ -96,9 +133,9 @@ function Reservations() {
             )}
 
             <p className="reservation-note">
-                An approved reservation holds one copy. If the member does not collect (issue) the book on the
-                reservation date, the reservation expires automatically and the copy becomes available to others.
-                Books are issued for 10 days from the reservation date.
+                <b>Flow:</b> Approve a pending request (holds one copy) → on the reservation date click <b>Issue Book</b>
+                to hand the book to the member (due 10 days later). If the book is not issued on the reservation date,
+                the reservation expires automatically and the copy becomes available to others.
             </p>
 
             {message && <p className="reservation-message">{message}</p>}
@@ -122,6 +159,7 @@ function Reservations() {
                     )}
                     {requests.map((request, index) => {
                         const blockReason = request.status === "Pending" ? approveBlockReason(request) : ""
+                        const issueReason = request.status === "Approved" ? issueBlockReason(request) : ""
                         return (
                             <tr key={request._id} className={request.isOverbooked ? "reservation-row-conflict" : ""}>
                                 <td>{index + 1}</td>
@@ -157,25 +195,34 @@ function Reservations() {
                                 </td>
                                 <td>
                                     {
-                                        request.status === "Pending"
-                                            ? <>
+                                        request.status === "Pending" ? <>
+                                            <button
+                                                className="reservation-approve"
+                                                disabled={isLoading || blockReason !== ""}
+                                                title={blockReason}
+                                                onClick={() => act(request, "approve")}
+                                            >
+                                                Approve
+                                            </button>
+                                            <button
+                                                className="reservation-reject"
+                                                disabled={isLoading}
+                                                onClick={() => act(request, "reject")}
+                                            >
+                                                Reject
+                                            </button>
+                                        </>
+                                            : request.status === "Approved" ? (
                                                 <button
-                                                    className="reservation-approve"
-                                                    disabled={isLoading || blockReason !== ""}
-                                                    title={blockReason}
-                                                    onClick={() => act(request, "approve")}
+                                                    className="reservation-issue"
+                                                    disabled={isLoading || issueReason !== ""}
+                                                    title={issueReason || "Issue the reserved book to this member"}
+                                                    onClick={() => issueBook(request)}
                                                 >
-                                                    Approve
+                                                    Issue Book
                                                 </button>
-                                                <button
-                                                    className="reservation-reject"
-                                                    disabled={isLoading}
-                                                    onClick={() => act(request, "reject")}
-                                                >
-                                                    Reject
-                                                </button>
-                                            </>
-                                            : "—"
+                                            )
+                                                : "—"
                                     }
                                 </td>
                             </tr>
