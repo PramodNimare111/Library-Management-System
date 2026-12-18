@@ -16,6 +16,7 @@ function AddBook() {
     const [bookCountAvailable, setBookCountAvailable] = useState(null)
     const [language, setLanguage] = useState("")
     const [publisher, setPublisher] = useState("")
+    const [image, setImage] = useState("")
     const [allCategories, setAllCategories] = useState([])
     const [selectedCategories, setSelectedCategories] = useState([])
     const [recentAddedBooks, setRecentAddedBooks] = useState([])
@@ -49,6 +50,7 @@ function AddBook() {
             bookCountAvailable: bookCountAvailable,
             language: language,
             publisher: publisher,
+            image: image,
             categories: selectedCategories,
             isAdmin: user.isAdmin
         }
@@ -64,6 +66,7 @@ function AddBook() {
             setBookCountAvailable(null)
             setLanguage("")
             setPublisher("")
+            setImage("")
             setSelectedCategories([])
             alert("Book Added Successfully 🎉")
         }
@@ -103,6 +106,9 @@ function AddBook() {
 
                 <label className="addbook-form-label" htmlFor="publisher">Publisher</label><br />
                 <input className="addbook-form-input" type="text" name="publisher" value={publisher} onChange={(e) => { setPublisher(e.target.value) }}></input><br />
+
+                <label className="addbook-form-label" htmlFor="image">Cover Image URL</label><br />
+                <input className="addbook-form-input" type="url" name="image" placeholder="https://example.com/cover.jpg" value={image} onChange={(e) => { setImage(e.target.value) }}></input><br />
 
                 <label className="addbook-form-label" htmlFor="copies">No.of Copies Available<span className="required-field">*</span></label><br />
                 <input className="addbook-form-input" type="text" name="copies" value={bookCountAvailable} onChange={(e) => { setBookCountAvailable(e.target.value) }} required></input><br />

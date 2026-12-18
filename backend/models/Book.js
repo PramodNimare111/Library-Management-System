@@ -29,6 +29,10 @@ const BookSchema = new mongoose.Schema({
         type:String,
         default:"Available"
     },
+    image:{
+        type:String,
+        default:""
+    },
     categories:[{ 
         type: mongoose.Types.ObjectId, 
         ref: "BookCategory" 

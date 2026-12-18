@@ -293,3 +293,62 @@
 .returnbook-dropdown {
   margin: 25px 0px 25px 30px !important;
 }
+
+/* Reservation requests */
+
+.reservation-status {
+  font-weight: 700;
+  font-size: 13px;
+  padding: 3px 9px;
+  border-radius: 12px;
+  color: white;
+}
+
+.reservation-status.pending {
+  background-color: rgb(190, 140, 0);
+}
+
+.reservation-status.approved {
+  background-color: green;
+}
+
+.reservation-status.rejected {
+  background-color: rgb(234, 68, 74);
+}
+
+.reservation-approve,
+.reservation-reject {
+  padding: 5px 12px;
+  margin: 2px 4px;
+  border: none;
+  border-radius: 5px;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  color: white;
+}
+
+.reservation-approve {
+  background-color: green;
+}
+
+.reservation-reject {
+  background-color: rgb(234, 68, 74);
+}
+
+.reservation-approve:hover,
+.reservation-reject:hover {
+  opacity: 0.85;
+}
+
+.reservation-approve:disabled,
+.reservation-reject:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.reservation-message {
+  margin: 10px 0 0 25px;
+  font-weight: 700;
+  color: rgb(24, 33, 62);
+}

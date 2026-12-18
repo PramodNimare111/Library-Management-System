@@ -44,9 +44,30 @@
 .popular-book{
     display: block;
     width: 150px;
-    height: auto;
+    height: 220px;
+    object-fit: cover;
     margin: 0 1vw;
     border-radius: 5px;
+}
+
+.popular-book-link{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-decoration: none;
+    margin: 0 0.5vw;
+}
+
+.popular-book-name{
+    color: #0E2431;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    max-width: 150px;
+    margin-top: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 @keyframes marquee {

@@ -20,6 +20,8 @@ import PowerSettingsNewIcon from '@material-ui/icons/PowerSettingsNew';
 import CategoryIcon from '@material-ui/icons/Category';
 import AddCategory from './Components/AddCategory';
 import AdminProfile from './Components/AdminProfile';
+import Reservations from './Components/Reservations';
+import BookmarkBorderIcon from '@material-ui/icons/BookmarkBorder';
 
 
 /* Semantic UI Dropdown Styles Import */
@@ -59,6 +61,7 @@ function AdminDashboard() {
                     <p className={`dashboard-option ${active === "addbook" ? "clicked" : ""}`} onClick={() => { setActive("addbook"); setSidebar(false) }}><BookIcon className='dashboard-option-icon' />Add Book</p>
                     <p className={`dashboard-option ${active === "addcategory" ? "clicked" : ""}`} onClick={() => { setActive("addcategory"); setSidebar(false) }}><CategoryIcon className='dashboard-option-icon' /> Add Category </p>
                     <p className={`dashboard-option ${active === "addtransaction" ? "clicked" : ""}`} onClick={() => { setActive("addtransaction"); setSidebar(false) }}><ReceiptIcon className='dashboard-option-icon' /> Add Transaction </p>
+                    <p className={`dashboard-option ${active === "reservations" ? "clicked" : ""}`} onClick={() => { setActive("reservations"); setSidebar(false) }}><BookmarkBorderIcon className='dashboard-option-icon' /> Reservations </p>
                     <p className={`dashboard-option ${active === "getmember" ? "clicked" : ""}`} onClick={() => { setActive("getmember"); setSidebar(false) }}><AccountBoxIcon className='dashboard-option-icon' /> Get Member </p>
                     <p className={`dashboard-option ${active === "addmember" ? "clicked" : ""}`} onClick={() => { setActive("addmember"); setSidebar(false) }}><PersonAddIcon className='dashboard-option-icon' /> Add Member </p>
                     <p className={`dashboard-option ${active === "returntransaction" ? "clicked" : ""}`} onClick={() => { setActive("returntransaction"); setSidebar(false) }}><AssignmentReturnIcon className='dashboard-option-icon' /> Return </p>
@@ -80,6 +83,9 @@ function AdminDashboard() {
                     </div>
                     <div className="dashboard-addmember-content" style={active !== "addmember" ? { display: 'none' } : {}}>
                         <AddMember />
+                    </div>
+                    <div className="dashboard-addmember-content" style={active !== "reservations" ? { display: 'none' } : {}}>
+                        <Reservations />
                     </div>
                     <div className="dashboard-addmember-content" style={active !== "getmember" ? { display: 'none' } : {}}>
                         <GetMember />

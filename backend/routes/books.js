@@ -53,6 +53,7 @@ router.post("/addbook", async (req, res) => {
                 language: req.body.language,
                 publisher: req.body.publisher,
                 bookStatus: req.body.bookStatus,
+                image: req.body.image,
                 categories: req.body.categories
             })
             const book = await newbook.save()

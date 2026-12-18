@@ -5,6 +5,7 @@ import MemberDashboard from './Pages/Dashboard/MemberDashboard/MemberDashboard.j
 import Allbooks from './Pages/Allbooks';
 import Header from './Components/Header';
 import AdminDashboard from './Pages/Dashboard/AdminDashboard/AdminDashboard.js';
+import BookDetails from './Pages/BookDetails';
 import { useContext } from "react"
 import { AuthContext } from "./Context/AuthContext.js"
 
@@ -31,6 +32,9 @@ function App() {
           </Route>
           <Route exact path='/books'>
             <Allbooks />
+          </Route>
+          <Route exact path='/book/:id'>
+            <BookDetails />
           </Route>
         </Switch>
       </div>

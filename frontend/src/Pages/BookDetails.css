@@ -1,0 +1,187 @@
+.bookdetails-page {
+  min-height: 100vh;
+  background-color: wheat;
+  padding: 80px 20px 40px 20px;
+}
+
+.bookdetails-back {
+  display: inline-block;
+  margin: 0 0 15px 10vw;
+  color: rgb(24, 33, 62);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.bookdetails-back:hover {
+  color: rgb(234, 68, 74);
+}
+
+.bookdetails-card {
+  display: flex;
+  gap: 40px;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 35px;
+  background-color: #fefaf5;
+  border-radius: 15px;
+  box-shadow: 0px 3px 5px -1px rgba(0, 0, 0, 0.2),
+    0px 6px 10px 0px rgba(0, 0, 0, 0.14),
+    0px 1px 18px 0px rgba(0, 0, 0, 0.12);
+}
+
+.bookdetails-cover {
+  width: 240px;
+  height: auto;
+  max-height: 360px;
+  object-fit: cover;
+  border-radius: 10px;
+  box-shadow: 0px 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.bookdetails-info {
+  flex: 1;
+}
+
+.bookdetails-title {
+  font-size: 30px;
+  font-weight: 800;
+  color: rgb(24, 33, 62);
+}
+
+.bookdetails-alt {
+  color: rgb(131, 131, 131);
+  font-style: italic;
+}
+
+.bookdetails-author {
+  font-size: 18px;
+  font-weight: 700;
+  color: rgb(234, 68, 74);
+  margin: 8px 0 18px 0;
+}
+
+.bookdetails-meta p {
+  font-size: 15px;
+  margin: 4px 0;
+  color: rgb(60, 60, 60);
+}
+
+.bookdetails-available {
+  margin-top: 18px;
+  font-size: 18px;
+  font-weight: 700;
+  color: green;
+}
+
+.bookdetails-out {
+  margin-top: 18px;
+  font-size: 18px;
+  font-weight: 700;
+  color: rgb(234, 68, 74);
+}
+
+.bookdetails-reserve {
+  margin-top: 25px;
+  padding: 20px;
+  border: 1px solid lightgray;
+  border-radius: 10px;
+  background-color: #fff;
+}
+
+.bookdetails-reserve h3 {
+  font-size: 20px;
+  font-weight: 800;
+  margin-bottom: 10px;
+  color: rgb(24, 33, 62);
+}
+
+.bookdetails-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 15px;
+  margin-top: 10px;
+}
+
+.bookdetails-form label {
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.bookdetails-form input {
+  margin-top: 5px;
+  padding: 7px 10px;
+  border: 1px solid rgb(219, 219, 219);
+  border-radius: 5px;
+  font-size: 15px;
+}
+
+.bookdetails-form button {
+  padding: 9px 16px;
+  border: 2px solid wheat;
+  background-color: rgb(234, 68, 74);
+  color: wheat;
+  font-weight: 700;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.bookdetails-form button:hover {
+  background-color: wheat;
+  color: rgb(234, 68, 74);
+  border-color: rgb(234, 68, 74);
+}
+
+.bookdetails-form button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.bookdetails-requeststatus {
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.bookdetails-requeststatus.pending {
+  color: rgb(190, 140, 0);
+}
+
+.bookdetails-requeststatus.approved {
+  color: green;
+}
+
+.bookdetails-requeststatus.rejected {
+  color: rgb(234, 68, 74);
+}
+
+.bookdetails-message {
+  margin-top: 12px;
+  font-weight: 700;
+  color: rgb(24, 33, 62);
+}
+
+.bookdetails-error,
+.bookdetails-loading {
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  margin-top: 40px;
+}
+
+@media screen and (max-width: 768px) {
+  .bookdetails-card {
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+  }
+
+  .bookdetails-cover {
+    width: 180px;
+  }
+
+  .bookdetails-back {
+    margin-left: 10px;
+  }
+}

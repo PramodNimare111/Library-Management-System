@@ -5,6 +5,7 @@ import userRoutes from "./routes/users.js";
 import bookRoutes from "./routes/books.js";
 import transactionRoutes from "./routes/transactions.js";
 import categoryRoutes from "./routes/categories.js";
+import reservationRoutes from "./routes/reservations.js";
 
 const app = express();
 
@@ -18,6 +19,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/books", bookRoutes);
 app.use("/api/transactions", transactionRoutes);
 app.use("/api/categories", categoryRoutes);
+app.use("/api/reservations", reservationRoutes);
 
 app.get("/", (req, res) => res.status(200).send("Welcome to LibraryApp"));
 
