@@ -2,28 +2,17 @@ import express from "express"
 import Book from "../models/Book.js"
 import BookTransaction from "../models/BookTransaction.js"
 import User from "../models/User.js"
+import ReserveRequest from "../models/ReserveRequest.js"
+import {
+    daysOverdue,
+    dueDateFor,
+    formatDate,
+    isValidDateString,
+    parseDate
+} from "../utils/dateHelpers.js"
+import { applyReturnOutcome } from "../utils/points.js"
 
 const router = express.Router()
-
-/* Dates are stored as MM/DD/YYYY strings */
-const parseDate = (dateString) => {
-    const [month, day, year] = dateString.split("/").map(Number)
-    return new Date(year, month - 1, day)
-}
-
-const formatDate = (date) => {
-    const month = String(date.getMonth() + 1).padStart(2, "0")
-    const day = String(date.getDate()).padStart(2, "0")
-    return `${month}/${day}/${date.getFullYear()}`
-}
-
-const daysOverdue = (toDateString) => {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const dueDate = parseDate(toDateString)
-    dueDate.setHours(0, 0, 0, 0)
-    return Math.floor((today - dueDate) / 86400000)
-}
 
 router.post("/add-transaction", async (req, res) => {
     try {
@@ -31,26 +20,34 @@ router.post("/add-transaction", async (req, res) => {
             return res.status(403).json("You are not allowed to add a Transaction")
         }
 
-        const { bookId, borrowerId, transactionType, fromDate, toDate } = req.body
-        if (!bookId || !borrowerId || !transactionType || !fromDate || !toDate) {
+        const { bookId, borrowerId, transactionType, fromDate } = req.body
+        if (!bookId || !borrowerId || !transactionType || !fromDate) {
             return res.status(400).json("Missing required fields")
         }
         if (!["Issued", "Reserved"].includes(transactionType)) {
             return res.status(400).json("Invalid transaction type")
         }
+        if (!isValidDateString(fromDate)) {
+            return res.status(400).json("Invalid date (expected MM/DD/YYYY)")
+        }
+
+        /* Books are always issued/reserved for a fixed loan period from the given date */
+        const issueDate = formatDate(parseDate(fromDate))
+        const toDate = dueDateFor(issueDate)
 
         const borrower = await User.findById(borrowerId)
         if (!borrower) {
             return res.status(404).json("Borrower not found")
         }
+        if ((borrower.fineDue || 0) > 0) {
+            return res.status(403).json(
+                `Borrower has an unpaid fine of Rs.${borrower.fineDue}. Clear the fine before issuing or reserving books.`
+            )
+        }
 
         /* Atomically check availability and decrement the copy count */
-        const bookFilter = { _id: bookId }
-        if (transactionType === "Issued") {
-            bookFilter.bookCountAvailable = { $gt: 0 }
-        }
         const book = await Book.findOneAndUpdate(
-            bookFilter,
+            { _id: bookId, bookCountAvailable: { $gt: 0 } },
             { $inc: { bookCountAvailable: -1 } },
             { new: true }
         )
@@ -70,7 +67,7 @@ router.post("/add-transaction", async (req, res) => {
                 bookName: book.bookName,
                 borrowerName: borrower.userFullName,
                 transactionType,
-                fromDate,
+                fromDate: issueDate,
                 toDate
             }).save()
 
@@ -84,8 +81,7 @@ router.post("/add-transaction", async (req, res) => {
         catch (err) {
             /* Roll back the copy count if linking the transaction fails */
             await Book.findByIdAndUpdate(book._id, {
-                $inc: { bookCountAvailable: 1 },
-                $pull: { transactions: transaction?._id }
+                $inc: { bookCountAvailable: 1 }
             })
             throw err
         }
@@ -137,6 +133,28 @@ router.put("/update-transaction/:id", async (req, res) => {
             }
         })
 
+        /* Converting a reservation into an issued book: the loan starts today
+           and is due after the fixed 10 day period */
+        const isConvertingToIssue =
+            transaction.transactionType === "Reserved" &&
+            transaction.transactionStatus === "Active" &&
+            updates.transactionType === "Issued"
+
+        if (isConvertingToIssue) {
+            const borrower = await User.findById(transaction.borrowerId)
+            if (!borrower) {
+                return res.status(404).json("Borrower not found")
+            }
+            if ((borrower.fineDue || 0) > 0) {
+                return res.status(403).json(
+                    `Borrower has an unpaid fine of Rs.${borrower.fineDue}. Clear the fine before issuing books.`
+                )
+            }
+            const today = formatDate(new Date())
+            updates.fromDate = today
+            updates.toDate = dueDateFor(today)
+        }
+
         const isCompleting =
             updates.transactionStatus === "Completed" &&
             transaction.transactionStatus !== "Completed"
@@ -146,15 +164,31 @@ router.put("/update-transaction/:id", async (req, res) => {
 
             const borrower = await User.findById(transaction.borrowerId)
             if (borrower) {
-                let pointChange = 0
                 if (transaction.transactionType === "Issued") {
-                    pointChange = daysOverdue(transaction.toDate) > 0 ? -10 : 10
+                    const overdueDays = transaction.toDate
+                        ? Math.max(0, daysOverdue(transaction.toDate))
+                        : 0
+                    const outcome = applyReturnOutcome({
+                        currentPoints: borrower.points,
+                        currentFineDue: borrower.fineDue,
+                        overdueDays
+                    })
+                    await User.findByIdAndUpdate(borrower._id, {
+                        $set: {
+                            points: outcome.newPoints,
+                            fineDue: outcome.newFineDue
+                        },
+                        $pull: { activeTransactions: transaction._id },
+                        $push: { prevTransactions: transaction._id }
+                    })
                 }
-                await User.findByIdAndUpdate(borrower._id, {
-                    $inc: { points: pointChange },
-                    $pull: { activeTransactions: transaction._id },
-                    $push: { prevTransactions: transaction._id }
-                })
+                else {
+                    /* A reserved copy that was never issued is just released */
+                    await User.findByIdAndUpdate(borrower._id, {
+                        $pull: { activeTransactions: transaction._id },
+                        $push: { prevTransactions: transaction._id }
+                    })
+                }
             }
 
             await Book.findByIdAndUpdate(transaction.bookId, {
@@ -165,6 +199,14 @@ router.put("/update-transaction/:id", async (req, res) => {
         await BookTransaction.findByIdAndUpdate(transaction._id, {
             $set: updates,
         })
+
+        if (isConvertingToIssue) {
+            await ReserveRequest.updateMany(
+                { transactionId: transaction._id },
+                { $set: { status: "Fulfilled" } }
+            )
+        }
+
         res.status(200).json("Transaction details updated successfully")
     }
     catch (err) {

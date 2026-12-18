@@ -19,22 +19,25 @@ const ReserveRequestSchema = new mongoose.Schema({
         type: String,
         required: true
     },
-    fromDate: {
-        type: String,
-        required: true
-    },
-    toDate: {
+    /* Single date on which the member wants to collect the book */
+    reserveDate: {
         type: String,
         required: true
     },
     status: {
         type: String,
-        enum: ["Pending", "Approved", "Rejected"],
+        enum: ["Pending", "Approved", "Rejected", "Expired", "Fulfilled"],
         default: "Pending"
     },
     adminMessage: {
         type: String,
         default: ""
+    },
+    /* The Reserved transaction created when the admin approves */
+    transactionId: {
+        type: mongoose.Types.ObjectId,
+        ref: "BookTransaction",
+        default: null
     }
 },
     {

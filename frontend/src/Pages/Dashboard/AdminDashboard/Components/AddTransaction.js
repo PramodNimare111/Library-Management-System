@@ -16,15 +16,13 @@ function AddTransaction() {
     const [borrowerId, setBorrowerId] = useState("")
     const [borrowerDetails, setBorrowerDetails] = useState([])
     const [bookId, setBookId] = useState("")
+    const [bookDetails, setBookDetails] = useState(null)
     const [recentTransactions, setRecentTransactions] = useState([])
     const [allMembers, setAllMembers] = useState([])
     const [allBooks, setAllBooks] = useState([])
 
     const [fromDate, setFromDate] = useState(null)
     const [fromDateString, setFromDateString] = useState(null)
-
-    const [toDate, setToDate] = useState(null)
-    const [toDateString, setToDateString] = useState(null)
 
     const transactionTypes = [
         { value: 'Reserved', text: 'Reserve' },
@@ -37,12 +35,18 @@ function AddTransaction() {
     const addTransaction = async (e) => {
         e.preventDefault()
         setIsLoading(true)
-        if (bookId !== "" && borrowerId !== "" && transactionType !== "" && fromDate !== null && toDate !== null) {
+        if (bookId !== "" && borrowerId !== "" && transactionType !== "" && fromDate !== null) {
             const borrower_details = await axios.get(API_URL + "api/users/getuser/" + borrowerId)
             const book_details = await axios.get(API_URL + "api/books/getbook/" + bookId)
-            
-            /* Checking weather the book is available or not */
-            if ((book_details.data.bookCountAvailable > 0 && (transactionType === "Issued" || transactionType === "Reserved")) || (book_details.data.bookCountAvailable === 0 && transactionType === "Reserved")) {
+
+            if ((borrower_details.data.fineDue || 0) > 0) {
+                alert(`Borrower has an unpaid fine of Rs.${borrower_details.data.fineDue}. Clear the fine before issuing or reserving books.`)
+                setIsLoading(false)
+                return
+            }
+
+            /* Checking whether the book is available or not */
+            if (book_details.data.bookCountAvailable > 0) {
                 const transactionData = {
                     bookId: bookId,
                     borrowerId: borrowerId,
@@ -50,7 +54,6 @@ function AddTransaction() {
                     bookName: book_details.data.bookName,
                     transactionType: transactionType,
                     fromDate: fromDateString,
-                    toDate: toDateString,
                     isAdmin: user.isAdmin
                 }
                 try {
@@ -64,9 +67,7 @@ function AddTransaction() {
                     setBookId("")
                     setTransactionType("")
                     setFromDate(null)
-                    setToDate(null)
                     setFromDateString(null)
-                    setToDateString(null)
                     alert("Transaction was Successfull 🎉")
                 }
                 catch (err) {
@@ -74,7 +75,7 @@ function AddTransaction() {
                     alert(err.response?.data || "Unable to add transaction")
                 }
             }
-            else{
+            else {
                 alert("The book is not available")
             }
         }
@@ -149,6 +150,32 @@ function AddTransaction() {
     }, [API_URL])
 
 
+    /* Fetching selected book details (available copies) */
+    useEffect(() => {
+        const getBookDetails = async () => {
+            try {
+                if (bookId !== "") {
+                    const response = await axios.get(API_URL + "api/books/getbook/" + bookId)
+                    setBookDetails(response.data)
+                }
+                else {
+                    setBookDetails(null)
+                }
+            }
+            catch (err) {
+                console.log("Error in getting book details")
+            }
+        }
+        getBookDetails()
+    }, [API_URL, bookId])
+
+
+    const reservedCopies = bookDetails?.transactions?.filter((data) => {
+        return data.transactionType === "Reserved" && data.transactionStatus === "Active"
+    }).length || 0
+
+    const borrowerHasFine = (borrowerDetails?.fineDue || 0) > 0
+
     return (
         <div>
             <p className="dashboard-option-title">Add a Transaction</p>
@@ -172,6 +199,7 @@ function AddTransaction() {
                         <th>Issued</th>
                         <th>Reserved</th>
                         <th>Points</th>
+                        <th>Fine Due</th>
                     </tr>
                     <tr>
                         <td>{borrowerDetails.userFullName}</td>
@@ -186,14 +214,23 @@ function AddTransaction() {
                         }
                         </td>
                         <td>{borrowerDetails.points}</td>
+                        <td style={borrowerHasFine ? { color: "rgb(234, 68, 74)", fontWeight: "700" } : {}}>
+                            {borrowerHasFine ? `Rs.${borrowerDetails.fineDue}` : "0"}
+                        </td>
                     </tr>
                 </table>
+                {borrowerHasFine && (
+                    <p className="fine-warning-text" style={{ margin: "10px 0" }}>
+                        {borrowerDetails.userFullName} has an unpaid fine of Rs.{borrowerDetails.fineDue}.
+                        Books cannot be issued or reserved for this member until the fine is paid.
+                    </p>
+                )}
                 <table className="admindashboard-table shortinfo-table" style={borrowerId === "" ? { display: "none" } : {}}>
                     <tr>
                         <th>Book-Name</th>
                         <th>Transaction</th>
                         <th>From Date<br /><span style={{ fontSize: "10px" }}>[MM/DD/YYYY]</span></th>
-                        <th>To Date<br /><span style={{ fontSize: "10px" }}>[MM/DD/YYYY]</span></th>
+                        <th>Due Date<br /><span style={{ fontSize: "10px" }}>[+10 days]</span></th>
                         <th>Fine</th>
                     </tr>
                     {
@@ -225,8 +262,14 @@ function AddTransaction() {
                 </div>
                 <table className="admindashboard-table shortinfo-table" style={bookId === "" ? { display: "none" } : {}}>
                     <tr>
-                        <th>Available Coipes</th>
+                        <th>Available Copies</th>
                         <th>Reserved</th>
+                    </tr>
+                    <tr>
+                        <td style={{ fontWeight: "700", color: bookDetails?.bookCountAvailable > 0 ? "green" : "rgb(234, 68, 74)" }}>
+                            {bookDetails?.bookCountAvailable ?? "—"}
+                        </td>
+                        <td>{bookDetails ? reservedCopies : "—"}</td>
                     </tr>
                 </table>
 
@@ -243,7 +286,7 @@ function AddTransaction() {
                 </div>
                 <br />
 
-                <label className="transaction-form-label" htmlFor="from-date">From Date<span className="required-field">*</span></label><br />
+                <label className="transaction-form-label" htmlFor="from-date">Issue / Reservation Date<span className="required-field">*</span></label><br />
                 <DatePicker
                     className="date-picker"
                     placeholderText="MM/DD/YYYY"
@@ -252,18 +295,18 @@ function AddTransaction() {
                     minDate={new Date()}
                     dateFormat="MM/dd/yyyy"
                 />
+                {fromDate && (
+                    <p className="transaction-due-note">
+                        Book will be due on <b>{moment(fromDate).add(10, "days").format("MM/DD/YYYY")}</b> (10 day loan period).
+                    </p>
+                )}
 
-                <label className="transaction-form-label" htmlFor="to-date">To Date<span className="required-field">*</span></label><br />
-                <DatePicker
-                    className="date-picker"
-                    placeholderText="MM/DD/YYYY"
-                    selected={toDate}
-                    onChange={(date) => { setToDate(date); setToDateString(moment(date).format("MM/DD/YYYY")) }}
-                    minDate={new Date()}
-                    dateFormat="MM/dd/yyyy"
-                />
-
-                <input className="transaction-form-submit" type="submit" value="SUBMIT" disabled={isLoading}></input>
+                <input
+                    className="transaction-form-submit"
+                    type="submit"
+                    value="SUBMIT"
+                    disabled={isLoading || borrowerHasFine}
+                ></input>
             </form>
             <p className="dashboard-option-title">Recent Transactions</p>
             <div className="dashboard-title-line"></div>

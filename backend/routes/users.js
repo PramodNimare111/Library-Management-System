@@ -80,6 +80,36 @@ router.put("/updateuser/:id", async (req, res) => {
     }
 })
 
+/* Pay the pending fine - by the member themselves or by an admin */
+router.put("/pay-fine/:id", async (req, res) => {
+    const isSelf = req.body.userId === req.params.id;
+    const isAdmin = req.body.isAdmin === true;
+    if (!isSelf && !isAdmin) {
+        return res.status(403).json("You can pay only your own fine");
+    }
+    try {
+        const user = await User.findById(req.params.id);
+        if (!user) {
+            return res.status(404).json("User not found");
+        }
+        const amount = user.fineDue || 0;
+        if (amount <= 0) {
+            return res.status(400).json("No pending fine to pay");
+        }
+        user.fineDue = 0;
+        user.finePaid = (user.finePaid || 0) + amount;
+        await user.save();
+        const { password, updatedAt, ...other } = user._doc;
+        res.status(200).json({
+            message: `Fine of Rs.${amount} paid successfully`,
+            user: other
+        });
+    }
+    catch (err) {
+        return res.status(500).json(err);
+    }
+})
+
 /* Adding transaction to active transactions list */
 router.put("/:id/move-to-activetransactions" , async (req,res)=>{
     if(req.body.isAdmin === true){

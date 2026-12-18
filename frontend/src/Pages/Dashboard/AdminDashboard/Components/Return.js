@@ -84,6 +84,7 @@ function Return() {
         }
         catch(err){
             console.log(err)
+            alert(err.response?.data || "Unable to issue the book")
         }
     }
 
@@ -138,8 +139,8 @@ function Return() {
                     <tr>
                         <th>Book Name</th>
                         <th>Borrower Name</th>
-                        <th>From Date</th>
-                        <th>To Date</th>
+                        <th>Reserve Date</th>
+                        <th>Due Date<br /><span style={{ fontSize: "10px" }}>[+10 days]</span></th>
                         <th></th>
                     </tr>
                     {

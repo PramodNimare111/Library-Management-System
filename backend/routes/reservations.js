@@ -3,15 +3,31 @@ import Book from "../models/Book.js"
 import User from "../models/User.js"
 import BookTransaction from "../models/BookTransaction.js"
 import ReserveRequest from "../models/ReserveRequest.js"
+import {
+    dueDateFor,
+    formatDate,
+    isPastDate,
+    isValidDateString,
+    parseDate
+} from "../utils/dateHelpers.js"
 
 const router = express.Router()
 
-/* Member sends a reservation request (no copy is held yet) */
+/* Member sends a reservation request for a single date (no copy held yet) */
 router.post("/request", async (req, res) => {
     try {
-        const { bookId, userId, fromDate, toDate } = req.body
-        if (!bookId || !userId || !fromDate || !toDate) {
+        const { bookId, userId, reserveDate } = req.body
+        if (!bookId || !userId || !reserveDate) {
             return res.status(400).json("Missing required fields")
+        }
+        if (!isValidDateString(reserveDate)) {
+            return res.status(400).json("Invalid reservation date (expected MM/DD/YYYY)")
+        }
+
+        /* Store dates in one canonical MM/DD/YYYY format */
+        const normalizedDate = formatDate(parseDate(reserveDate))
+        if (isPastDate(normalizedDate)) {
+            return res.status(400).json("Reservation date cannot be in the past")
         }
 
         const [book, user] = await Promise.all([
@@ -24,18 +40,23 @@ router.post("/request", async (req, res) => {
         if (!user) {
             return res.status(404).json("User not found")
         }
+        if ((user.fineDue || 0) > 0) {
+            return res.status(403).json(
+                `You have an unpaid fine of Rs.${user.fineDue}. Pay it from your profile before reserving books.`
+            )
+        }
         if (book.bookCountAvailable <= 0) {
             return res.status(400).json("No copies available right now")
         }
 
-        /* One pending request per member per book */
+        /* One active request per member per book */
         const existing = await ReserveRequest.findOne({
             bookId: book._id,
             userId: user._id,
-            status: "Pending"
+            status: { $in: ["Pending", "Approved"] }
         })
         if (existing) {
-            return res.status(400).json("You already have a pending request for this book")
+            return res.status(400).json("You already have an active request for this book")
         }
 
         const request = await new ReserveRequest({
@@ -43,8 +64,7 @@ router.post("/request", async (req, res) => {
             userId: user._id,
             bookName: book.bookName,
             borrowerName: user.userFullName,
-            fromDate,
-            toDate
+            reserveDate: normalizedDate
         }).save()
 
         res.status(200).json(request)
@@ -55,13 +75,68 @@ router.post("/request", async (req, res) => {
     }
 })
 
-/* All requests - used by the admin dashboard */
+/*
+ * All requests enriched with live book availability, conflict info and
+ * the borrower's points / fine status - used by the admin dashboard.
+ */
 router.get("/all", async (req, res) => {
     try {
-        const requests = await ReserveRequest.find({}).sort({ createdAt: -1 })
-        res.status(200).json(requests)
+        const requests = await ReserveRequest.find({}).sort({ createdAt: -1 }).lean()
+
+        const bookIds = [...new Set(requests.map((request) => String(request.bookId)))]
+        const userIds = [...new Set(requests.map((request) => String(request.userId)))]
+
+        const [books, users] = await Promise.all([
+            Book.find({ _id: { $in: bookIds } }).select("bookCountAvailable").lean(),
+            User.find({ _id: { $in: userIds } }).select("points fineDue").lean()
+        ])
+
+        const bookMap = new Map(books.map((book) => [String(book._id), book]))
+        const userMap = new Map(users.map((user) => [String(user._id), user]))
+
+        /* Position of each pending request for a book (oldest first = priority) */
+        const pendingPositions = new Map()
+        const pendingCounts = new Map()
+        requests
+            .filter((request) => request.status === "Pending")
+            .sort((a, b) =>
+                new Date(a.createdAt) - new Date(b.createdAt) ||
+                String(a._id).localeCompare(String(b._id))
+            )
+            .forEach((request) => {
+                const key = String(request.bookId)
+                const position = (pendingCounts.get(key) || 0) + 1
+                pendingCounts.set(key, position)
+                pendingPositions.set(String(request._id), position)
+            })
+
+        const enriched = requests.map((request) => {
+            const book = bookMap.get(String(request.bookId))
+            const borrower = userMap.get(String(request.userId))
+            const available = book ? book.bookCountAvailable : 0
+            const position = pendingPositions.get(String(request._id)) || null
+
+            return {
+                ...request,
+                /* Backward compatibility for requests saved before the
+                   single-date reservation format */
+                reserveDate: request.reserveDate || request.fromDate || "",
+                bookCountAvailable: available,
+                pendingForBook: pendingCounts.get(String(request.bookId)) || 0,
+                pendingPosition: position,
+                /* More pending requests than copies: requests after the
+                   available copies are on the waitlist and cannot be approved
+                   until a copy frees up */
+                isOverbooked: request.status === "Pending" && position !== null && position > available,
+                borrowerPoints: borrower?.points ?? 0,
+                borrowerFineDue: borrower?.fineDue ?? 0
+            }
+        })
+
+        res.status(200).json(enriched)
     }
     catch (err) {
+        console.log(err)
         return res.status(500).json(err)
     }
 })
@@ -91,6 +166,23 @@ router.put("/:id/approve", async (req, res) => {
         if (request.status !== "Pending") {
             return res.status(400).json(`Request is already ${request.status}`)
         }
+        const reserveDate = request.reserveDate || request.fromDate
+        if (!reserveDate || !isValidDateString(reserveDate)) {
+            return res.status(400).json("Invalid reservation date on this request")
+        }
+        if (isPastDate(reserveDate)) {
+            return res.status(400).json("The reservation date has already passed - please reject this request")
+        }
+
+        const borrower = await User.findById(request.userId)
+        if (!borrower) {
+            return res.status(404).json("Borrower not found")
+        }
+        if ((borrower.fineDue || 0) > 0) {
+            return res.status(403).json(
+                `Borrower has an unpaid fine of Rs.${borrower.fineDue} and cannot be issued or reserve books`
+            )
+        }
 
         /* Atomically hold one copy */
         const book = await Book.findOneAndUpdate(
@@ -110,8 +202,8 @@ router.put("/:id/approve", async (req, res) => {
                 bookName: book.bookName,
                 borrowerName: request.borrowerName,
                 transactionType: "Reserved",
-                fromDate: request.fromDate,
-                toDate: request.toDate
+                fromDate: reserveDate,
+                toDate: dueDateFor(reserveDate)
             }).save()
 
             await Book.findByIdAndUpdate(book._id, {
@@ -130,6 +222,8 @@ router.put("/:id/approve", async (req, res) => {
         }
 
         request.status = "Approved"
+        request.reserveDate = reserveDate
+        request.transactionId = transaction._id
         await request.save()
 
         res.status(200).json({

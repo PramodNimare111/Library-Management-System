@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useState } from "react";
 import "../AdminDashboard/AdminDashboard.css";
 import "./MemberDashboard.css";
 
@@ -23,20 +23,41 @@ function MemberDashboard() {
   const { user } = useContext(AuthContext);
   const [memberDetails, setMemberDetails] = useState(null);
   const [rank, setRank] = useState("-");
+  const [payingFine, setPayingFine] = useState(false);
+
+  const loadMemberDetails = useCallback(async () => {
+    try {
+      const response = await axios.get(
+        API_URL + "api/users/getuser/" + user._id
+      );
+      setMemberDetails(response.data);
+    } catch (err) {
+      console.log("Error in fetching the member details");
+    }
+  }, [API_URL, user]);
 
   useEffect(() => {
-    const getMemberDetails = async () => {
-      try {
-        const response = await axios.get(
-          API_URL + "api/users/getuser/" + user._id
-        );
-        setMemberDetails(response.data);
-      } catch (err) {
-        console.log("Error in fetching the member details");
-      }
-    };
-    getMemberDetails();
-  }, [API_URL, user]);
+    loadMemberDetails();
+  }, [loadMemberDetails]);
+
+  const payFine = async () => {
+    if (!window.confirm(`Pay the pending fine of Rs.${memberDetails.fineDue}?`)) {
+      return;
+    }
+    setPayingFine(true);
+    try {
+      const response = await axios.put(
+        API_URL + "api/users/pay-fine/" + user._id,
+        { userId: user._id }
+      );
+      alert(response.data.message || "Fine paid successfully");
+      await loadMemberDetails();
+    } catch (err) {
+      const reason = err.response?.data;
+      alert(typeof reason === "string" ? reason : "Unable to pay the fine");
+    }
+    setPayingFine(false);
+  };
 
   useEffect(() => {
     const getMemberRank = async () => {
@@ -238,8 +259,46 @@ function MemberDashboard() {
                     {rank}
                   </p>
                 </div>
+                <div className="dashboard-title-line"></div>
+                <div className="specific-right-fine">
+                  <p className="specific-right-topic">
+                    <b>Fine Due</b>
+                  </p>
+                  {(memberDetails?.fineDue || 0) > 0 ? (
+                    <div className="fine-due-box">
+                      <p className="fine-due-value">Rs.{memberDetails.fineDue}</p>
+                      <button
+                        className="pay-fine-button"
+                        disabled={payingFine}
+                        onClick={payFine}
+                      >
+                        {payingFine ? "Processing..." : `Pay Rs.${memberDetails.fineDue}`}
+                      </button>
+                    </div>
+                  ) : (
+                    <p
+                      style={{
+                        fontSize: "18px",
+                        fontWeight: "500",
+                        textAlign: "center",
+                        marginTop: "15px",
+                        color: "green",
+                      }}
+                    >
+                      No fine due
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
+            {(memberDetails?.fineDue || 0) > 0 && (
+              <p className="fine-warning-text" style={{ marginTop: "15px" }}>
+                You have an unpaid fine of Rs.{memberDetails.fineDue}. You
+                cannot issue or reserve books until this fine is paid. Overdue
+                returns cost 10 points per overdue day; at -100 points a
+                Rs.500 fine is charged.
+              </p>
+            )}
           </div>
 
           <div className="member-activebooks-content" id="activebooks@member">
@@ -293,8 +352,8 @@ function MemberDashboard() {
               <tr>
                 <th>S.No</th>
                 <th>Book-Name</th>
-                <th>From</th>
-                <th>To</th>
+                <th>Reserve Date</th>
+                <th>Due Date<br /><span style={{ fontSize: "10px", fontWeight: "400" }}>[+10 days]</span></th>
               </tr>
               {memberDetails?.activeTransactions
                 ?.filter((data) => {
@@ -321,6 +380,7 @@ function MemberDashboard() {
                 <th>From</th>
                 <th>To</th>
                 <th>Return Date</th>
+                <th>Status</th>
               </tr>
               {memberDetails?.prevTransactions?.map((data, index) => {
                 return (
@@ -329,7 +389,12 @@ function MemberDashboard() {
                     <td>{data.bookName}</td>
                     <td>{data.fromDate}</td>
                     <td>{data.toDate}</td>
-                    <td>{data.returnDate}</td>
+                    <td>{data.returnDate || "—"}</td>
+                    <td>
+                      {data.transactionStatus === "Completed"
+                        ? "Returned"
+                        : data.transactionStatus || "—"}
+                    </td>
                   </tr>
                 );
               })}

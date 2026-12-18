@@ -56,6 +56,14 @@ const UserSchema = new mongoose.Schema({
         type: Number,
         default: 0
     },
+    fineDue: {
+        type: Number,
+        default: 0
+    },
+    finePaid: {
+        type: Number,
+        default: 0
+    },
     activeTransactions: [{
         type: mongoose.Types.ObjectId,
         ref: "BookTransaction"

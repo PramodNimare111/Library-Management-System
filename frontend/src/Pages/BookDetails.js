@@ -12,6 +12,33 @@ const toApiDate = (isoDate) => {
   return `${month}/${day}/${year}`;
 };
 
+const todayIso = () => {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+};
+
+/* Books are issued for a fixed 10 days from the reservation date */
+const DUE_DATE_PREVIEW = (isoDate) => {
+  if (!isoDate) return "";
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() + 10);
+  return `${String(date.getMonth() + 1).padStart(2, "0")}/${String(
+    date.getDate()
+  ).padStart(2, "0")}/${date.getFullYear()}`;
+};
+
+const STATUS_TEXT = {
+  Pending: "Waiting for the admin to approve your request.",
+  Approved:
+    "Collect the book on your reservation date. If it is not collected by then, the copy is returned to the library for others.",
+  Rejected: "This request was rejected by the admin.",
+  Expired: "This reservation expired because the book was not collected.",
+  Fulfilled: "This reservation was collected and the book was issued to you.",
+};
+
 function BookDetails() {
   const { id } = useParams();
   const { user } = useContext(AuthContext);
@@ -20,25 +47,26 @@ function BookDetails() {
   const [book, setBook] = useState(null);
   const [categories, setCategories] = useState([]);
   const [myRequest, setMyRequest] = useState(null);
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [memberDetails, setMemberDetails] = useState(null);
+  const [reserveDate, setReserveDate] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const loadBook = async () => {
+    try {
+      const [bookRes, catRes] = await Promise.all([
+        axios.get(API_URL + "api/books/getbook/" + id),
+        axios.get(API_URL + "api/categories/allcategories"),
+      ]);
+      setBook(bookRes.data);
+      setCategories(catRes.data);
+    } catch (err) {
+      setError("Book not found");
+    }
+  };
+
   useEffect(() => {
-    const loadBook = async () => {
-      try {
-        const [bookRes, catRes] = await Promise.all([
-          axios.get(API_URL + "api/books/getbook/" + id),
-          axios.get(API_URL + "api/categories/allcategories"),
-        ]);
-        setBook(bookRes.data);
-        setCategories(catRes.data);
-      } catch (err) {
-        setError("Book not found");
-      }
-    };
     loadBook();
   }, [API_URL, id]);
 
@@ -46,13 +74,15 @@ function BookDetails() {
     const loadMyRequest = async () => {
       if (!user || user.isAdmin) return;
       try {
-        const response = await axios.get(
-          API_URL + "api/reservations/user/" + user._id
-        );
-        const forThisBook = response.data.find(
+        const [requestRes, userRes] = await Promise.all([
+          axios.get(API_URL + "api/reservations/user/" + user._id),
+          axios.get(API_URL + "api/users/getuser/" + user._id),
+        ]);
+        const forThisBook = requestRes.data.find(
           (request) => request.bookId === id
         );
         setMyRequest(forThisBook || null);
+        setMemberDetails(userRes.data);
       } catch (err) {
         console.log(err);
       }
@@ -73,8 +103,8 @@ function BookDetails() {
   const requestReservation = async (e) => {
     e.preventDefault();
     setMessage("");
-    if (toDate && fromDate && toDate < fromDate) {
-      setMessage("The return date must be after the from date.");
+    if (!reserveDate) {
+      setMessage("Please choose a reservation date.");
       return;
     }
     setSubmitting(true);
@@ -84,14 +114,12 @@ function BookDetails() {
         {
           bookId: id,
           userId: user._id,
-          fromDate: toApiDate(fromDate),
-          toDate: toApiDate(toDate),
+          reserveDate: toApiDate(reserveDate),
         }
       );
       setMyRequest(response.data);
       setMessage("Request sent! Waiting for the admin to approve it.");
-      setFromDate("");
-      setToDate("");
+      setReserveDate("");
     } catch (err) {
       const reason = err.response?.data;
       setMessage(
@@ -121,6 +149,8 @@ function BookDetails() {
   }
 
   const available = book.bookCountAvailable > 0;
+  const fineDue = memberDetails?.fineDue || 0;
+  const hasUnpaidFine = fineDue > 0;
   const isPending = myRequest && myRequest.status === "Pending";
   const isApproved = myRequest && myRequest.status === "Approved";
 
@@ -149,6 +179,7 @@ function BookDetails() {
             <p><b>Language:</b> {book.language || "—"}</p>
             <p><b>Categories:</b> {categoryNames.join(", ") || "—"}</p>
             <p><b>Status:</b> {book.bookStatus || "Available"}</p>
+            <p><b>Loan period:</b> 10 days from the reservation date</p>
           </div>
 
           <p
@@ -182,38 +213,53 @@ function BookDetails() {
 
             {user && !user.isAdmin && (
               <>
+                {memberDetails && (
+                  <p className="bookdetails-points">
+                    Your points: <b>{memberDetails.points ?? 0}</b>
+                  </p>
+                )}
+
+                {hasUnpaidFine && (
+                  <p className="bookdetails-warning">
+                    You have an unpaid fine of <b>Rs.{fineDue}</b>. Pay it
+                    from your profile before reserving or issuing books.
+                  </p>
+                )}
+
                 {myRequest && (
                   <p
                     className={`bookdetails-requeststatus ${myRequest.status.toLowerCase()}`}
                   >
                     Your request: <b>{myRequest.status}</b>
+                    {myRequest.reserveDate
+                      ? ` for ${myRequest.reserveDate}`
+                      : ""}
                     {myRequest.status === "Rejected" &&
                     myRequest.adminMessage
                       ? ` — ${myRequest.adminMessage}`
                       : ""}
+                    {myRequest.status === "Expired" &&
+                    myRequest.adminMessage
+                      ? ` — ${myRequest.adminMessage}`
+                      : ""}
+                    <span className="bookdetails-statustext">
+                      {STATUS_TEXT[myRequest.status] || ""}
+                    </span>
                   </p>
                 )}
 
-                {!isPending && !isApproved && available && (
+                {!isPending && !isApproved && available && !hasUnpaidFine && (
                   <form
                     className="bookdetails-form"
                     onSubmit={requestReservation}
                   >
                     <label>
-                      From
+                      Reservation Date (pickup date)
                       <input
                         type="date"
-                        value={fromDate}
-                        onChange={(e) => setFromDate(e.target.value)}
-                        required
-                      />
-                    </label>
-                    <label>
-                      To
-                      <input
-                        type="date"
-                        value={toDate}
-                        onChange={(e) => setToDate(e.target.value)}
+                        value={reserveDate}
+                        min={todayIso()}
+                        onChange={(e) => setReserveDate(e.target.value)}
                         required
                       />
                     </label>
@@ -221,6 +267,13 @@ function BookDetails() {
                       {submitting ? "Sending..." : "Send reservation request"}
                     </button>
                   </form>
+                )}
+
+                {reserveDate && (
+                  <p className="bookdetails-duedate">
+                    If issued on {toApiDate(reserveDate)}, the book is due on{" "}
+                    <b>{DUE_DATE_PREVIEW(reserveDate)}</b> (10 days).
+                  </p>
                 )}
 
                 {message && (

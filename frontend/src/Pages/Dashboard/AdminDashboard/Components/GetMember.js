@@ -13,6 +13,7 @@ function GetMember() {
     const [allMembers, setAllMembers] = useState([])
     const [memberId, setMemberId] = useState(null)
     const [memberDetails, setMemberDetails] = useState(null)
+    const [payingFine, setPayingFine] = useState(false)
 
     //Fetch Members
     useEffect(() => {
@@ -32,20 +33,40 @@ function GetMember() {
     }, [API_URL])
 
 
-    useEffect(() => {
-        const getMemberDetails = async () => {
-            if(memberId !== null){
-                try {
-                    const response = await axios.get(API_URL + "api/users/getuser/" + memberId)
-                    setMemberDetails(response.data)
-                }
-                catch (err) {
-                    console.log("Error in fetching the member details")
-                }
+    const getMemberDetails = async () => {
+        if(memberId !== null){
+            try {
+                const response = await axios.get(API_URL + "api/users/getuser/" + memberId)
+                setMemberDetails(response.data)
+            }
+            catch (err) {
+                console.log("Error in fetching the member details")
             }
         }
+    }
+
+    useEffect(() => {
         getMemberDetails()
     }, [API_URL, memberId])
+
+    const payFine = async () => {
+        if (!window.confirm(`Mark the fine of Rs.${memberDetails.fineDue} as paid for ${memberDetails.userFullName}?`)) {
+            return
+        }
+        setPayingFine(true)
+        try {
+            const response = await axios.put(API_URL + "api/users/pay-fine/" + memberId, { isAdmin: true })
+            alert(response.data.message || "Fine paid successfully")
+            await getMemberDetails()
+            const membersRes = await axios.get(API_URL + "api/users/allmembers")
+            setAllMembers(membersRes.data)
+        }
+        catch (err) {
+            const reason = err.response?.data
+            alert(typeof reason === "string" ? reason : "Unable to pay the fine")
+        }
+        setPayingFine(false)
+    }
 
     const memberRank = (() => {
         if (!memberDetails) return "-"
@@ -130,8 +151,27 @@ function GetMember() {
                                 <p style={{ fontSize: "20px", display: "flex", alignItems: "center", justifyContent: "center" }}><b>Rank</b></p>
                                 <p style={{ fontSize: "25px", fontWeight: "500", display: "flex", alignItems: "center", justifyContent: "center", marginTop: "15px" }}>{memberRank}</p>
                             </div>
+                            <div className="dashboard-title-line"></div>
+                            <div style={{ display: "flex", flexDirection: "column", flex: "0.5" }}>
+                                <p style={{ fontSize: "20px", display: "flex", alignItems: "center", justifyContent: "center" }}><b>Fine Due</b></p>
+                                {(memberDetails?.fineDue || 0) > 0 ? (
+                                    <div className="fine-due-box">
+                                        <p className="fine-due-value">Rs.{memberDetails.fineDue}</p>
+                                        <button className="pay-fine-button" disabled={payingFine} onClick={payFine}>
+                                            {payingFine ? "Processing..." : "Mark Fine Paid"}
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <p style={{ fontSize: "18px", fontWeight: "500", display: "flex", alignItems: "center", justifyContent: "center", marginTop: "15px", color: "green" }}>No fine due</p>
+                                )}
+                            </div>
                         </div>
                     </div>
+                    {(memberDetails?.fineDue || 0) > 0 && (
+                        <p className="fine-warning-text" style={{ marginTop: "15px" }}>
+                            {memberDetails.userFullName} has an unpaid fine of Rs.{memberDetails.fineDue} and cannot be issued or reserve books until it is paid.
+                        </p>
+                    )}
                 </div>
 
                 <div className="member-activebooks-content" id="activebooks@member">
@@ -168,8 +208,8 @@ function GetMember() {
                         <tr>
                             <th>S.No</th>
                             <th>Book-Name</th>
-                            <th>From</th>
-                            <th>To</th>
+                            <th>Reserve Date</th>
+                            <th>Due Date<br /><span style={{ fontSize: "10px", fontWeight: "400" }}>[+10 days]</span></th>
                         </tr>
                         {
                             memberDetails?.activeTransactions?.filter((data) => {
@@ -196,6 +236,7 @@ function GetMember() {
                             <th>From</th>
                             <th>To</th>
                             <th>Return Date</th>
+                            <th>Status</th>
                         </tr>
                         {
                             memberDetails?.prevTransactions?.map((data, index) => {
@@ -205,7 +246,8 @@ function GetMember() {
                                         <td>{data.bookName}</td>
                                         <td>{data.fromDate}</td>
                                         <td>{data.toDate}</td>
-                                        <td>{data.returnDate}</td>
+                                        <td>{data.returnDate || "—"}</td>
+                                        <td>{data.transactionStatus === "Completed" ? "Returned" : data.transactionStatus || "—"}</td>
                                     </tr>
                                 )
                             })

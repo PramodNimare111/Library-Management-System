@@ -156,6 +156,45 @@
   color: rgb(234, 68, 74);
 }
 
+.bookdetails-requeststatus.expired {
+  color: rgb(120, 120, 120);
+}
+
+.bookdetails-requeststatus.fulfilled {
+  color: green;
+}
+
+.bookdetails-statustext {
+  display: block;
+  font-weight: 500;
+  font-size: 14px;
+  margin-top: 4px;
+  color: rgb(60, 60, 60);
+}
+
+.bookdetails-points {
+  font-size: 14px;
+  margin-bottom: 8px;
+  color: rgb(60, 60, 60);
+}
+
+.bookdetails-warning {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid rgb(234, 68, 74);
+  border-radius: 6px;
+  background-color: rgb(253, 236, 236);
+  color: rgb(160, 30, 35);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.bookdetails-duedate {
+  margin-top: 10px;
+  font-size: 14px;
+  color: rgb(24, 33, 62);
+}
+
 .bookdetails-message {
   margin-top: 12px;
   font-weight: 700;
