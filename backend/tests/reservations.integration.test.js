@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterEach, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll } from "vitest";
 import request from "supertest";
 import app from "../app.js";
 import { connect, clearDatabase, closeDatabase } from "./setup.js";
@@ -7,8 +7,13 @@ import Book from "../models/Book.js";
 import BookTransaction from "../models/BookTransaction.js";
 import ReserveRequest from "../models/ReserveRequest.js";
 import { dueDateFor, formatDate } from "../utils/dateHelpers.js";
+import { createAdmin, authHeader, tokenFor } from "./helpers.js";
 
 beforeAll(async () => await connect());
+let adminToken;
+beforeEach(async () => {
+  ({ token: adminToken } = await createAdmin());
+});
 afterEach(async () => await clearDatabase());
 afterAll(async () => await closeDatabase());
 
@@ -50,6 +55,7 @@ const createBook = (bookCountAvailable = 2) => {
 const requestReservation = (bookId, userId, reserveDate) =>
   request(app)
     .post("/api/reservations/request")
+    .set(authHeader(tokenFor({ _id: userId, isAdmin: false })))
     .send({ bookId: bookId.toString(), userId: userId.toString(), reserveDate });
 
 describe("reservations with a single date", () => {
@@ -65,7 +71,7 @@ describe("reservations with a single date", () => {
 
     const approveRes = await request(app)
       .put(`/api/reservations/${createRes.body._id}/approve`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(approveRes.status).toBe(200);
     expect(approveRes.body.transaction.fromDate).toBe(reserveDate);
     expect(approveRes.body.transaction.toDate).toBe(dueDateFor(reserveDate));
@@ -100,7 +106,7 @@ describe("reservations with a single date", () => {
     expect(firstReq.status).toBe(200);
     expect(secondReq.status).toBe(200);
 
-    const allRes = await request(app).get("/api/reservations/all");
+    const allRes = await request(app).get("/api/reservations/all").set(authHeader(adminToken));
     expect(allRes.status).toBe(200);
     const firstRow = allRes.body.find((row) => row._id === firstReq.body._id);
     const secondRow = allRes.body.find((row) => row._id === secondReq.body._id);
@@ -111,12 +117,12 @@ describe("reservations with a single date", () => {
 
     const approveFirst = await request(app)
       .put(`/api/reservations/${firstReq.body._id}/approve`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(approveFirst.status).toBe(200);
 
     const approveSecond = await request(app)
       .put(`/api/reservations/${secondReq.body._id}/approve`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(approveSecond.status).toBe(400);
     expect(approveSecond.body).toMatch(/No copies available/i);
   });
@@ -133,12 +139,12 @@ describe("issuing a reserved book", () => {
 
     const approveRes = await request(app)
       .put(`/api/reservations/${createRes.body._id}/approve`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(approveRes.status).toBe(200);
 
     const issueRes = await request(app)
       .put(`/api/reservations/${createRes.body._id}/issue`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(issueRes.status).toBe(200);
     expect(issueRes.body.request.status).toBe("Fulfilled");
     expect(issueRes.body.transaction.transactionType).toBe("Issued");
@@ -154,7 +160,7 @@ describe("issuing a reserved book", () => {
     /* Already issued -> cannot issue again */
     const secondIssue = await request(app)
       .put(`/api/reservations/${createRes.body._id}/issue`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(secondIssue.status).toBe(400);
   });
 
@@ -167,17 +173,17 @@ describe("issuing a reserved book", () => {
 
     const whilePending = await request(app)
       .put(`/api/reservations/${createRes.body._id}/issue`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(whilePending.status).toBe(400);
     expect(whilePending.body).toMatch(/Approve/i);
 
     await request(app)
       .put(`/api/reservations/${createRes.body._id}/approve`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
 
     const tooEarly = await request(app)
       .put(`/api/reservations/${createRes.body._id}/issue`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(tooEarly.status).toBe(400);
     expect(tooEarly.body).toContain(future);
 
@@ -195,7 +201,7 @@ describe("issuing a reserved book", () => {
     const createRes = await requestReservation(book._id, member._id, today);
     await request(app)
       .put(`/api/reservations/${createRes.body._id}/approve`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
 
     await User.findByIdAndUpdate(member._id, {
       $set: { points: -100, fineDue: 500 },
@@ -203,7 +209,7 @@ describe("issuing a reserved book", () => {
 
     const issueRes = await request(app)
       .put(`/api/reservations/${createRes.body._id}/issue`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(issueRes.status).toBe(403);
     expect(issueRes.body).toMatch(/unpaid fine/i);
   });
@@ -268,9 +274,7 @@ describe("points, fines and blocking", () => {
 
     const res = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: book._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: book._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Issued",
         fromDate: issueDate,
@@ -291,9 +295,7 @@ describe("points, fines and blocking", () => {
     /* No date supplied at all */
     const withoutDate = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: firstBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: firstBook._id.toString(),
         borrowerId: first._id.toString(),
         transactionType: "Issued",
       });
@@ -306,9 +308,7 @@ describe("points, fines and blocking", () => {
     const secondBook = await createBook(2);
     const withOldDate = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: secondBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: secondBook._id.toString(),
         borrowerId: second._id.toString(),
         transactionType: "Issued",
         fromDate: dateStr(-5),
@@ -342,7 +342,7 @@ describe("points, fines and blocking", () => {
 
     const returnRes = await request(app)
       .put(`/api/transactions/update-transaction/${overdueTransaction._id}`)
-      .send({ isAdmin: true, transactionStatus: "Completed" });
+      .set(authHeader(adminToken)).send({ transactionStatus: "Completed" });
     expect(returnRes.status).toBe(200);
 
     let borrower = await User.findById(member._id);
@@ -352,9 +352,7 @@ describe("points, fines and blocking", () => {
     /* Issuing is blocked by the unpaid fine */
     const blockedIssue = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: otherBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: otherBook._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Issued",
         fromDate: dateStr(0),
@@ -374,16 +372,14 @@ describe("points, fines and blocking", () => {
     /* Paying the fine clears the block */
     const payRes = await request(app)
       .put(`/api/users/pay-fine/${member._id}`)
-      .send({ userId: member._id.toString() });
+      .set(authHeader(adminToken));
     expect(payRes.status).toBe(200);
     expect(payRes.body.user.fineDue).toBe(0);
     expect(payRes.body.user.finePaid).toBe(500);
 
     const allowedIssue = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: otherBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: otherBook._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Issued",
         fromDate: dateStr(0),
@@ -406,9 +402,7 @@ describe("one issued and one reserved per member", () => {
 
     const issueRes = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: issuedBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: issuedBook._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Issued",
         fromDate: today,
@@ -417,9 +411,7 @@ describe("one issued and one reserved per member", () => {
 
     const reserveRes = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: reservedBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: reservedBook._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Reserved",
         fromDate: today,
@@ -429,9 +421,7 @@ describe("one issued and one reserved per member", () => {
     /* A second issued book is blocked */
     const secondIssue = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: extraBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: extraBook._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Issued",
         fromDate: today,
@@ -443,9 +433,7 @@ describe("one issued and one reserved per member", () => {
     /* A second reserved book is blocked */
     const secondReserve = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: extraBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: extraBook._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Reserved",
         fromDate: today,
@@ -470,14 +458,12 @@ describe("one issued and one reserved per member", () => {
 
     await request(app)
       .put(`/api/reservations/${firstReq.body._id}/approve`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
 
     /* While a reservation is active, direct admin reserving another book is blocked */
     const adminReserve = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: secondBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: secondBook._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Reserved",
         fromDate: today,
@@ -496,7 +482,7 @@ describe("one issued and one reserved per member", () => {
     });
     const approveLegacy = await request(app)
       .put(`/api/reservations/${legacyRequest._id}/approve`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(approveLegacy.status).toBe(400);
     expect(approveLegacy.body).toMatch(/already has a reserved book/i);
   });
@@ -511,14 +497,12 @@ describe("one issued and one reserved per member", () => {
     expect(createRes.status).toBe(200);
     const approveRes = await request(app)
       .put(`/api/reservations/${createRes.body._id}/approve`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(approveRes.status).toBe(200);
 
     const issueRes = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: secondBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: secondBook._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Issued",
         fromDate: today,
@@ -538,15 +522,13 @@ describe("issuing from an ongoing reservation in Add Transaction", () => {
     expect(createRes.status).toBe(200);
     const approveRes = await request(app)
       .put(`/api/reservations/${createRes.body._id}/approve`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(approveRes.status).toBe(200);
     const reservedTxnId = approveRes.body.transaction._id;
 
     const issueRes = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: book._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: book._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Issued",
         fromDate: today,
@@ -574,9 +556,7 @@ describe("issuing from an ongoing reservation in Add Transaction", () => {
 
     const issueRes = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: issuedBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: issuedBook._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Issued",
         fromDate: today,
@@ -587,15 +567,13 @@ describe("issuing from an ongoing reservation in Add Transaction", () => {
     expect(createRes.status).toBe(200);
     const approveRes = await request(app)
       .put(`/api/reservations/${createRes.body._id}/approve`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(approveRes.status).toBe(200);
 
     /* Add Transaction Issue for the reserved book is blocked */
     const convertInAdd = await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: reservedBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: reservedBook._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Issued",
         fromDate: today,
@@ -606,14 +584,14 @@ describe("issuing from an ongoing reservation in Add Transaction", () => {
     /* Reservations tab Issue Book is blocked */
     const issueFromReservations = await request(app)
       .put(`/api/reservations/${createRes.body._id}/issue`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
     expect(issueFromReservations.status).toBe(400);
     expect(issueFromReservations.body).toMatch(/already has an issued book/i);
 
     /* Return tab / update-transaction convert path is blocked */
     const convertInReturn = await request(app)
       .put(`/api/transactions/update-transaction/${approveRes.body.transaction._id}`)
-      .send({ isAdmin: true, transactionType: "Issued" });
+      .set(authHeader(adminToken)).send({ transactionType: "Issued" });
     expect(convertInReturn.status).toBe(400);
     expect(convertInReturn.body).toMatch(/already has an issued book/i);
 
@@ -630,9 +608,7 @@ describe("issuing from an ongoing reservation in Add Transaction", () => {
 
     await request(app)
       .post("/api/transactions/add-transaction")
-      .send({
-        isAdmin: true,
-        bookId: issuedBook._id.toString(),
+      .set(authHeader(adminToken)).send({ bookId: issuedBook._id.toString(),
         borrowerId: member._id.toString(),
         transactionType: "Issued",
         fromDate: today,
@@ -640,9 +616,9 @@ describe("issuing from an ongoing reservation in Add Transaction", () => {
     const createRes = await requestReservation(reservedBook._id, member._id, today);
     await request(app)
       .put(`/api/reservations/${createRes.body._id}/approve`)
-      .send({ isAdmin: true });
+      .set(authHeader(adminToken));
 
-    const allRes = await request(app).get("/api/reservations/all");
+    const allRes = await request(app).get("/api/reservations/all").set(authHeader(adminToken));
     expect(allRes.status).toBe(200);
     const row = allRes.body.find((item) => item._id === createRes.body._id);
     expect(row.borrowerHasIssued).toBe(true);

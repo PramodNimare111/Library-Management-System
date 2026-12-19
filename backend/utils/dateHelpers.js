@@ -1,28 +1,93 @@
 export const LOAN_PERIOD_DAYS = 10;
+export const LIBRARY_TIMEZONE = process.env.LIBRARY_TIMEZONE || "Asia/Kolkata";
+
+const DAY_MS = 86400000;
+
+const partsOf = (dateString) => {
+  if (typeof dateString !== "string") return null;
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(dateString.trim());
+  if (!match) return null;
+  return {
+    day: Number(match[1]),
+    month: Number(match[2]),
+    year: Number(match[3]),
+  };
+};
+
+const isValidParts = ({ day, month, year }) => {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+};
+
+const dateStringToUtcMs = (dateString) => {
+  const parts = partsOf(dateString);
+  if (!parts || !isValidParts(parts)) return null;
+  return Date.UTC(parts.year, parts.month - 1, parts.day);
+};
+
+const dateToZonedParts = (date, timeZone = LIBRARY_TIMEZONE) => {
+  try {
+    const formatter = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    const map = {};
+    formatter.formatToParts(date).forEach((part) => {
+      map[part.type] = part.value;
+    });
+    return {
+      day: Number(map.day),
+      month: Number(map.month),
+      year: Number(map.year),
+    };
+  } catch (err) {
+    return {
+      day: date.getDate(),
+      month: date.getMonth() + 1,
+      year: date.getFullYear(),
+    };
+  }
+};
+
+const formatParts = ({ day, month, year }) =>
+  `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
+
+/* Dates are stored as DD/MM/YYYY */
+export const formatDate = (date) => formatParts(dateToZonedParts(date));
+
+/* The current calendar day in the library's timezone as DD/MM/YYYY */
+export const todayApiDate = (now = new Date(), timeZone = LIBRARY_TIMEZONE) =>
+  formatParts(dateToZonedParts(now, timeZone));
 
 export const parseDate = (dateString) => {
-  const [month, day, year] = dateString.split("/").map(Number);
+  const [day, month, year] = dateString.split("/").map(Number);
   return new Date(year, month - 1, day);
 };
 
-export const formatDate = (date) => {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${month}/${day}/${date.getFullYear()}`;
-};
-
-export const daysOverdue = (toDateString) => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const due = parseDate(toDateString);
-  due.setHours(0, 0, 0, 0);
-  return Math.floor((today - due) / 86400000);
+/* Whole calendar days overdue in the library timezone (negative if future) */
+export const daysOverdue = (toDateString, now = new Date()) => {
+  const dueMs = dateStringToUtcMs(toDateString);
+  const todayMs = dateStringToUtcMs(todayApiDate(now));
+  if (dueMs === null || todayMs === null) return 0;
+  return Math.floor((todayMs - dueMs) / DAY_MS);
 };
 
 export const addDays = (dateString, days) => {
-  const date = parseDate(dateString);
-  date.setDate(date.getDate() + days);
-  return formatDate(date);
+  const ms = dateStringToUtcMs(dateString);
+  if (ms === null) return "";
+  const date = new Date(ms + days * DAY_MS);
+  return formatParts({
+    day: date.getUTCDate(),
+    month: date.getUTCMonth() + 1,
+    year: date.getUTCFullYear(),
+  });
 };
 
 /* Returns the due date for a loan issued / reserved on the given date */
@@ -30,32 +95,32 @@ export const dueDateFor = (fromDateString) =>
   addDays(fromDateString, LOAN_PERIOD_DAYS);
 
 export const isValidDateString = (value) => {
-  if (typeof value !== "string") return false;
-  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value.trim());
-  if (!match) return false;
-  const [, month, day, year] = match.map(Number);
-  const date = new Date(year, month - 1, day);
-  return (
-    date.getFullYear() === year &&
-    date.getMonth() === month - 1 &&
-    date.getDate() === day
-  );
+  const parts = partsOf(value);
+  return Boolean(parts && isValidParts(parts));
+};
+
+/* Canonical zero-padded DD/MM/YYYY string, or null when invalid */
+export const normalizeDateString = (value) => {
+  const parts = partsOf(value);
+  if (!parts || !isValidParts(parts)) return null;
+  return formatParts(parts);
+};
+
+const compareWithToday = (dateString, now) => {
+  const targetMs = dateStringToUtcMs(dateString);
+  const todayMs = dateStringToUtcMs(todayApiDate(now));
+  if (targetMs === null || todayMs === null) return null;
+  return targetMs - todayMs;
 };
 
 /* True when the date (ignoring time) is before today */
 export const isPastDate = (dateString, now = new Date()) => {
-  const target = parseDate(dateString);
-  target.setHours(0, 0, 0, 0);
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  return target < today;
+  const diff = compareWithToday(dateString, now);
+  return diff !== null && diff < 0;
 };
 
 /* True when the date (ignoring time) is after today */
 export const isFutureDate = (dateString, now = new Date()) => {
-  const target = parseDate(dateString);
-  target.setHours(0, 0, 0, 0);
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  return target > today;
+  const diff = compareWithToday(dateString, now);
+  return diff !== null && diff > 0;
 };

@@ -2,6 +2,9 @@
  * Copies the local `library` database (localhost:27017) to the Atlas cluster
  * configured in backend/.env as MONGO_URL.
  *
+ * Includes reservation requests and the migrations marker so Atlas keeps the
+ * same reservations and never re-runs the legacy date conversion.
+ *
  * Usage (from backend/):
  *   node scripts/migrate-to-atlas.mjs
  *   node scripts/migrate-to-atlas.mjs --overwrite
@@ -13,7 +16,14 @@ dotenv.config();
 
 const SOURCE_URI = "mongodb://localhost:27017/library";
 const TARGET_URI = process.env.MONGO_URL;
-const COLLECTIONS = ["bookcategories", "books", "booktransactions", "users"];
+const COLLECTIONS = [
+  "bookcategories",
+  "books",
+  "booktransactions",
+  "reserverequests",
+  "users",
+  "migrations",
+];
 const overwrite = process.argv.includes("--overwrite");
 
 const connect = (uri) =>

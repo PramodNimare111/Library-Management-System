@@ -7,15 +7,32 @@ import {
 } from "../utils/points.js";
 
 describe("points and fine rules", () => {
-  it("awards 10 points for an on-time return", () => {
+  it("does not award points for an on-time return", () => {
     const result = applyReturnOutcome({
       currentPoints: 0,
       currentFineDue: 0,
       overdueDays: 0,
     });
-    expect(result.pointChange).toBe(10);
-    expect(result.newPoints).toBe(10);
+    expect(result.pointChange).toBe(0);
+    expect(result.newPoints).toBe(0);
     expect(result.newFineDue).toBe(0);
+  });
+
+  it("never gives positive points or lets a positive balance absorb an overdue penalty", () => {
+    const onTime = applyReturnOutcome({
+      currentPoints: 25,
+      currentFineDue: 0,
+      overdueDays: 0,
+    });
+    expect(onTime.newPoints).toBe(0);
+
+    const overdue = applyReturnOutcome({
+      currentPoints: 25,
+      currentFineDue: 0,
+      overdueDays: 1,
+    });
+    expect(overdue.newPoints).toBe(-10);
+    expect(overdue.newFineDue).toBe(0);
   });
 
   it("deducts 10 points for each overdue day", () => {
@@ -63,5 +80,17 @@ describe("points and fine rules", () => {
     expect(result.newPoints).toBe(-110);
     expect(result.newFineDue).toBe(500);
     expect(result.fineCharged).toBe(true);
+  });
+
+  it("does not recharge a paid fine or add points on an on-time return", () => {
+    const result = applyReturnOutcome({
+      currentPoints: -100,
+      currentFineDue: 0,
+      overdueDays: 0,
+    });
+    expect(result.newPoints).toBe(-100);
+    expect(result.newFineDue).toBe(0);
+    expect(result.fineCharged).toBe(false);
+    expect(result.pointChange).toBe(0);
   });
 });

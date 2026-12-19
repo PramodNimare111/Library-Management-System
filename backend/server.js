@@ -1,9 +1,8 @@
-import dotenv from "dotenv";
+import "dotenv/config";
 import mongoose from "mongoose";
 import app from "./app.js";
 import { expireDueReservations } from "./utils/reservationExpiry.js";
-
-dotenv.config();
+import { migrateLegacyDates } from "./utils/migrateDates.js";
 
 const port = process.env.PORT || 4000;
 
@@ -14,8 +13,20 @@ mongoose
     useNewUrlParser: true,
     useUnifiedTopology: true,
   })
-  .then(() => {
+  .then(async () => {
     console.log("MONGODB CONNECTED");
+    try {
+      const migration = await migrateLegacyDates();
+      if (!migration.alreadyMigrated) {
+        console.log(
+          `Dates migrated to DD/MM/YYYY (${migration.updated} record(s) updated)`
+        );
+      }
+    } catch (err) {
+      console.error("Date format migration failed:", err.message);
+      process.exit(1);
+    }
+
     app.listen(port, () => console.log(`Server is running in PORT ${port}`));
 
     /* Periodically release reservations that were not collected in time */
