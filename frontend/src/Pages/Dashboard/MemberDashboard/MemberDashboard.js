@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import "../AdminDashboard/AdminDashboard.css";
 import "./MemberDashboard.css";
 
@@ -45,6 +45,7 @@ const GENDER_OPTIONS = ["Male", "Female", "Other"];
 function MemberDashboard() {
   const [active, setActive] = useState("profile");
   const [sidebar, setSidebar] = useState(false);
+  const contentRef = useRef(null);
 
   const API_URL = process.env.REACT_APP_API_URL;
   const { user, logout, dispatch } = useContext(AuthContext);
@@ -245,6 +246,9 @@ function MemberDashboard() {
   const selectTab = (tabId) => {
     setActive(tabId);
     setSidebar(false);
+    if (contentRef.current) {
+      contentRef.current.scrollTop = 0;
+    }
   };
 
   return (
@@ -310,7 +314,7 @@ function MemberDashboard() {
           </button>
         </nav>
 
-        <div className="dashboard-option-content">
+        <div className="dashboard-option-content" ref={contentRef}>
           {message.text && (
             <p
               className={`dashboard-feedback ${message.type}`}
@@ -319,6 +323,7 @@ function MemberDashboard() {
               {message.text}
             </p>
           )}
+          {active === "profile" && (
           <div className="member-profile-content" id="profile@member">
             <div className="user-details-topbar">
               <img
@@ -565,7 +570,9 @@ function MemberDashboard() {
               )}
             </div>
           </div>
+          )}
 
+          {active === "active" && (
           <div className="member-activebooks-content" id="activebooks@member">
             <p className="member-dashboard-heading">Issued</p>
             <table className="activebooks-table">
@@ -604,7 +611,9 @@ function MemberDashboard() {
               </tbody>
             </table>
           </div>
+          )}
 
+          {active === "reserved" && (
           <div className="member-reservedbooks-content" id="reservedbooks@member">
             <p className="member-dashboard-heading">Reserved</p>
             <table className="activebooks-table">
@@ -643,7 +652,9 @@ function MemberDashboard() {
               </tbody>
             </table>
           </div>
+          )}
 
+          {active === "requests" && (
           <div className="member-history-content" id="requests@member">
             <p className="member-dashboard-heading">Reservation Requests</p>
             <table className="activebooks-table">
@@ -714,7 +725,9 @@ function MemberDashboard() {
               </p>
             )}
           </div>
+          )}
 
+          {active === "history" && (
           <div className="member-history-content" id="history@member">
             <p className="member-dashboard-heading">History</p>
             <table className="activebooks-table">
@@ -757,6 +770,7 @@ function MemberDashboard() {
               </tbody>
             </table>
           </div>
+          )}
         </div>
       </div>
     </div>
