@@ -26,6 +26,24 @@ export const formatDdMmYyyy = (date) => {
   return `${day}/${month}/${date.getFullYear()}`;
 };
 
+/* Completed years between a date of birth and a reference date (default today) */
+export const calculateAgeFromDob = (dob, now = new Date()) => {
+  const birthDate =
+    dob instanceof Date ? new Date(dob.getTime()) : parseApiDate(dob);
+  if (!birthDate || Number.isNaN(birthDate.getTime())) return null;
+  birthDate.setHours(0, 0, 0, 0);
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  if (birthDate > today) return null;
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const beforeBirthday =
+    today.getMonth() < birthDate.getMonth() ||
+    (today.getMonth() === birthDate.getMonth() &&
+      today.getDate() < birthDate.getDate());
+  if (beforeBirthday) age -= 1;
+  return age;
+};
+
 export const todayApiDate = () => formatDdMmYyyy(new Date());
 
 export const addDaysApiDate = (dateString, days) => {

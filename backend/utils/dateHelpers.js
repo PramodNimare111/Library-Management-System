@@ -66,6 +66,28 @@ export const formatDate = (date) => formatParts(dateToZonedParts(date));
 export const todayApiDate = (now = new Date(), timeZone = LIBRARY_TIMEZONE) =>
   formatParts(dateToZonedParts(now, timeZone));
 
+/* Completed years between a DD/MM/YYYY date of birth and today */
+export const calculateAgeFromDob = (dobString, now = new Date()) => {
+  const birth = partsOf(dobString);
+  if (!birth || !isValidParts(birth)) return null;
+  const today = dateToZonedParts(now);
+  const birthIsInFuture =
+    birth.year > today.year ||
+    (birth.year === today.year && birth.month > today.month) ||
+    (birth.year === today.year &&
+      birth.month === today.month &&
+      birth.day > today.day);
+  if (birthIsInFuture) return null;
+  let age = today.year - birth.year;
+  if (
+    today.month < birth.month ||
+    (today.month === birth.month && today.day < birth.day)
+  ) {
+    age -= 1;
+  }
+  return age;
+};
+
 export const parseDate = (dateString) => {
   const [day, month, year] = dateString.split("/").map(Number);
   return new Date(year, month - 1, day);

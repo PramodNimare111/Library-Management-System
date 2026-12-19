@@ -302,6 +302,20 @@
   color: var(--rose);
 }
 
+.addmember-form-input[readonly] {
+  background: #f8f2e6;
+  color: var(--ink-muted);
+  cursor: not-allowed;
+}
+
+.addmember-age-hint {
+  margin: -4px 0 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
 .addbook-form-input,
 .addmember-form-input,
 .transaction-form-input,

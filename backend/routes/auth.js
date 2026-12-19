@@ -2,7 +2,12 @@ import express from "express";
 import bcrypt from "bcrypt";
 import User from "../models/User.js";
 import { requireAdmin, signToken } from "../utils/auth.js";
-import { isFutureDate, isValidDateString, normalizeDateString } from "../utils/dateHelpers.js";
+import {
+  calculateAgeFromDob,
+  isFutureDate,
+  isValidDateString,
+  normalizeDateString,
+} from "../utils/dateHelpers.js";
 import {
   cleanString,
   duplicateMessage,
@@ -70,13 +75,6 @@ const createUserHandler = ({ allowAdmin: allowAdminAccount }) => async (req, res
       );
     }
 
-    let age;
-    if (ageRaw !== undefined && ageRaw !== null && ageRaw !== "") {
-      age = toNumber(ageRaw);
-      if (!Number.isInteger(age) || age < 1 || age > 120) {
-        return sendError(res, 400, "Age must be a whole number between 1 and 120");
-      }
-    }
     if (gender && !VALID_GENDERS.includes(gender)) {
       return sendError(res, 400, "Gender must be Male, Female or Other");
     }
@@ -90,6 +88,25 @@ const createUserHandler = ({ allowAdmin: allowAdminAccount }) => async (req, res
         return sendError(res, 400, "Date of birth cannot be in the future");
       }
       dob = normalizeDateString(dobRaw);
+    }
+
+    let age;
+    if (dob) {
+      /* Date of birth is the source of truth; never trust a client-sent age */
+      const derivedAge = calculateAgeFromDob(dob);
+      if (derivedAge === null || derivedAge < 1 || derivedAge > 120) {
+        return sendError(
+          res,
+          400,
+          "Date of birth must correspond to an age between 1 and 120 years"
+        );
+      }
+      age = derivedAge;
+    } else if (ageRaw !== undefined && ageRaw !== null && ageRaw !== "") {
+      age = toNumber(ageRaw);
+      if (!Number.isInteger(age) || age < 1 || age > 120) {
+        return sendError(res, 400, "Age must be a whole number between 1 and 120");
+      }
     }
 
     /* Explicit friendly duplicate checks (also enforced by unique indexes) */

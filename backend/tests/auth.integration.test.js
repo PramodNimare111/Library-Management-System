@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../app.js";
 import { connect, clearDatabase, closeDatabase } from "./setup.js";
 import { createAdmin, tokenFor } from "./helpers.js";
+import { calculateAgeFromDob, todayApiDate } from "../utils/dateHelpers.js";
 
 beforeAll(async () => await connect());
 afterEach(async () => await clearDatabase());
@@ -30,6 +31,35 @@ describe("POST /api/auth", () => {
     expect(res.body.email).toBe("student@test.com");
     expect(res.body.password).toBeUndefined();
     expect(res.body.isAdmin).toBe(false);
+  });
+
+  it("derives age from date of birth instead of trusting the request body", async () => {
+    const res = await request(app)
+      .post("/api/auth/register")
+      .send({
+        ...validUser,
+        admissionId: "ADM999",
+        email: "derived-age@test.com",
+        age: 99,
+        dob: "01/01/2000",
+      });
+    expect(res.status).toBe(200);
+    expect(res.body.age).toBe(calculateAgeFromDob("01/01/2000"));
+  });
+
+  it("rejects a date of birth that implies an age under 1 year", async () => {
+    const todayString = todayApiDate();
+    const res = await request(app)
+      .post("/api/auth/register")
+      .send({
+        ...validUser,
+        admissionId: "ADM998",
+        email: "newborn@test.com",
+        age: 20,
+        dob: todayString,
+      });
+    expect(calculateAgeFromDob(todayString)).toBe(0);
+    expect(res.status).toBe(400);
   });
 
   it("signs in with valid credentials, hides password and returns a token", async () => {

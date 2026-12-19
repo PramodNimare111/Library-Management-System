@@ -8,6 +8,7 @@ import {
   isValidDateString,
   isPastDate,
   isFutureDate,
+  calculateAgeFromDob,
   LOAN_PERIOD_DAYS,
 } from "../utils/dateHelpers.js";
 
@@ -77,5 +78,15 @@ describe("date helpers", () => {
     expect(isFutureDate("18/12/2026", now)).toBe(false);
     expect(isFutureDate("17/12/2026", now)).toBe(false);
     expect(isFutureDate("19/12/2026", now)).toBe(true);
+  });
+
+  it("calculates completed age from a DD/MM/YYYY date of birth", () => {
+    const now = new Date(Date.UTC(2026, 11, 19, 12, 0, 0));
+    expect(calculateAgeFromDob("10/12/2006", now)).toBe(20);
+    expect(calculateAgeFromDob("25/12/2006", now)).toBe(19);
+    expect(calculateAgeFromDob("19/12/2000", now)).toBe(26);
+    expect(calculateAgeFromDob("19/12/2026", now)).toBe(0);
+    expect(calculateAgeFromDob("20/12/2026", now)).toBeNull();
+    expect(calculateAgeFromDob("31/02/2000", now)).toBeNull();
   });
 });

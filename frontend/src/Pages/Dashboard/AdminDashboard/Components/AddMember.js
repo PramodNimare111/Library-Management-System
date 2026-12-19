@@ -4,7 +4,10 @@ import axios from "axios";
 import DashboardSelect from "./DashboardSelect";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
-import { formatDdMmYyyy } from "../../../../utils/dateUtils";
+import {
+  calculateAgeFromDob,
+  formatDdMmYyyy,
+} from "../../../../utils/dateUtils";
 
 const errorText = (err, fallback) => {
   const data = err?.response?.data;
@@ -59,8 +62,6 @@ function AddMember() {
     if (
       !form.userType ||
       !form.userFullName.trim() ||
-      !form.age ||
-      !form.dobString ||
       !form.gender ||
       !form.address.trim() ||
       !form.mobileNumber.trim() ||
@@ -71,6 +72,17 @@ function AddMember() {
       setMessage({
         type: "error",
         text: "Please fill every required field (password needs at least 6 characters).",
+      });
+      return;
+    }
+    if (!form.dobString) {
+      setMessage({ type: "error", text: "Please select a date of birth." });
+      return;
+    }
+    if (!form.age || Number(form.age) < 1 || Number(form.age) > 120) {
+      setMessage({
+        type: "error",
+        text: "Date of birth must give an age between 1 and 120 years.",
       });
       return;
     }
@@ -220,6 +232,31 @@ function AddMember() {
           />
         </div>
 
+        <label className="addmember-form-label" htmlFor="dob">
+          Date of Birth<span className="required-field">*</span>
+        </label>
+        <DatePicker
+          id="dob"
+          className="date-picker"
+          placeholderText="DD/MM/YYYY"
+          selected={form.dob}
+          maxDate={new Date()}
+          onChange={(date) => {
+            const dobString = formatDdMmYyyy(date);
+            const calculatedAge = date ? calculateAgeFromDob(date) : null;
+            setForm((previous) => ({
+              ...previous,
+              dob: date,
+              dobString,
+              age:
+                calculatedAge === null || calculatedAge === undefined
+                  ? ""
+                  : String(calculatedAge),
+            }));
+          }}
+          dateFormat="dd/MM/yyyy"
+        />
+
         <label className="addmember-form-label" htmlFor="age">
           Age<span className="required-field">*</span>
         </label>
@@ -230,28 +267,14 @@ function AddMember() {
           min="1"
           max="120"
           value={form.age}
+          placeholder="Auto-calculated from date of birth"
+          readOnly
+          aria-readonly="true"
           required
-          onChange={(e) => updateField("age", e.target.value)}
         />
-
-        <label className="addmember-form-label" htmlFor="dob">
-          Date of Birth<span className="required-field">*</span>
-        </label>
-        <DatePicker
-          id="dob"
-          className="date-picker"
-          placeholderText="DD/MM/YYYY"
-          selected={form.dob}
-          maxDate={new Date()}
-          onChange={(date) =>
-            setForm((previous) => ({
-              ...previous,
-              dob: date,
-              dobString: formatDdMmYyyy(date),
-            }))
-          }
-          dateFormat="dd/MM/yyyy"
-        />
+        <p className="addmember-age-hint">
+          Calculated automatically from the selected date of birth.
+        </p>
 
         <label className="addmember-form-label" htmlFor="address">
           Address<span className="required-field">*</span>
