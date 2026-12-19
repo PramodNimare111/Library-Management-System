@@ -1,34 +1,17 @@
-import React, { useContext, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import axios from "axios";
+import DatePicker from "react-datepicker";
+import "react-datepicker/dist/react-datepicker.css";
 import { AuthContext } from "../Context/AuthContext";
 import { bookCover } from "../utils/bookImage";
+import { addDaysApiDate, formatDdMmYyyy, parseApiDate } from "../utils/dateUtils";
 import "./BookDetails.css";
-
-/* The API stores dates as MM/DD/YYYY, <input type="date"> gives YYYY-MM-DD */
-const toApiDate = (isoDate) => {
-  if (!isoDate) return "";
-  const [year, month, day] = isoDate.split("-");
-  return `${month}/${day}/${year}`;
-};
-
-const todayIso = () => {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
-};
-
-/* Books are issued for a fixed 10 days from the reservation date */
-const DUE_DATE_PREVIEW = (isoDate) => {
-  if (!isoDate) return "";
-  const [year, month, day] = isoDate.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-  date.setDate(date.getDate() + 10);
-  return `${String(date.getMonth() + 1).padStart(2, "0")}/${String(
-    date.getDate()
-  ).padStart(2, "0")}/${date.getFullYear()}`;
-};
+import ArrowBackIcon from "@material-ui/icons/ArrowBack";
+import AccessTimeIcon from "@material-ui/icons/AccessTime";
+import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
+import ErrorOutlineIcon from "@material-ui/icons/ErrorOutline";
+import BookmarkBorderIcon from "@material-ui/icons/BookmarkBorder";
 
 const STATUS_TEXT = {
   Pending: "Waiting for the admin to approve your request.",
@@ -36,7 +19,14 @@ const STATUS_TEXT = {
     "Collect the book on your reservation date. If it is not collected by then, the copy is returned to the library for others.",
   Rejected: "This request was rejected by the admin.",
   Expired: "This reservation expired because the book was not collected.",
+  Cancelled: "You cancelled this reservation request.",
   Fulfilled: "This reservation was collected and the book was issued to you.",
+};
+
+const errorText = (err, fallback) => {
+  const data = err?.response?.data;
+  if (typeof data === "string" && data.trim()) return data;
+  return fallback;
 };
 
 function BookDetails() {
@@ -49,47 +39,68 @@ function BookDetails() {
   const [myRequests, setMyRequests] = useState([]);
   const [memberDetails, setMemberDetails] = useState(null);
   const [reserveDate, setReserveDate] = useState("");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState({ type: "", text: "" });
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
-
-  const loadBook = async () => {
-    try {
-      const [bookRes, catRes] = await Promise.all([
-        axios.get(API_URL + "api/books/getbook/" + id),
-        axios.get(API_URL + "api/categories/allcategories"),
-      ]);
-      setBook(bookRes.data);
-      setCategories(catRes.data);
-    } catch (err) {
-      setError("Book not found");
-    }
-  };
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
-    loadBook();
-  }, [API_URL, id]);
-
-  useEffect(() => {
-    const loadMyRequest = async () => {
-      if (!user || user.isAdmin) return;
+    let cancelled = false;
+    const loadBook = async () => {
+      setLoading(true);
+      setError("");
       try {
-        const [requestRes, userRes] = await Promise.all([
-          axios.get(API_URL + "api/reservations/user/" + user._id),
-          axios.get(API_URL + "api/users/getuser/" + user._id),
+        const [bookRes, catRes] = await Promise.all([
+          axios.get(API_URL + "api/books/getbook/" + id),
+          axios.get(API_URL + "api/categories/allcategories"),
         ]);
-        setMyRequests(requestRes.data);
-        setMemberDetails(userRes.data);
+        if (!cancelled) {
+          setBook(bookRes.data);
+          setCategories(Array.isArray(catRes.data) ? catRes.data : []);
+        }
       } catch (err) {
-        console.log(err);
+        if (!cancelled) {
+          setBook(null);
+          setError(
+            errorText(
+              err,
+              "This book could not be loaded. It may have been removed from the catalogue."
+            )
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     };
-    loadMyRequest();
-  }, [API_URL, user, id]);
+    loadBook();
+    return () => {
+      cancelled = true;
+    };
+  }, [API_URL, id, reloadKey]);
+
+  const loadMyData = useCallback(async () => {
+    if (!user || user.isAdmin) return;
+    try {
+      const [requestRes, userRes] = await Promise.all([
+        axios.get(API_URL + "api/reservations/user/" + user._id),
+        axios.get(API_URL + "api/users/getuser/" + user._id),
+      ]);
+      setMyRequests(Array.isArray(requestRes.data) ? requestRes.data : []);
+      setMemberDetails(userRes.data);
+    } catch (err) {
+      // Profile/reservation hints are supplementary; the book stays readable.
+    }
+  }, [API_URL, user]);
+
+  useEffect(() => {
+    loadMyData();
+  }, [loadMyData, id]);
 
   const categoryNames = useMemo(() => {
-    if (!book) return [];
-    return (book.categories || [])
+    if (!book || !Array.isArray(book.categories)) return [];
+    return book.categories
       .map((categoryId) => {
         const category = categories.find((item) => item._id === categoryId);
         return category ? category.categoryName : "";
@@ -97,11 +108,27 @@ function BookDetails() {
       .filter(Boolean);
   }, [book, categories]);
 
+  const refreshAfterAction = async () => {
+    await Promise.all([loadMyData(), loadBookOnly()]);
+  };
+
+  const loadBookOnly = useCallback(async () => {
+    try {
+      const response = await axios.get(API_URL + "api/books/getbook/" + id);
+      setBook(response.data);
+    } catch (err) {
+      // Keep the already displayed book if refreshing availability fails.
+    }
+  }, [API_URL, id]);
+
   const requestReservation = async (e) => {
     e.preventDefault();
-    setMessage("");
+    setFeedback({ type: "", text: "" });
     if (!reserveDate) {
-      setMessage("Please choose a reservation date.");
+      setFeedback({
+        type: "error",
+        text: "Please choose a reservation date (DD/MM/YYYY).",
+      });
       return;
     }
     setSubmitting(true);
@@ -110,49 +137,113 @@ function BookDetails() {
         API_URL + "api/reservations/request",
         {
           bookId: id,
-          userId: user._id,
-          reserveDate: toApiDate(reserveDate),
+          reserveDate: reserveDate,
         }
       );
-      setMyRequests((prev) => [response.data, ...prev]);
-      setMessage("Request sent! Waiting for the admin to approve it.");
+      setMyRequests((previous) => [response.data, ...previous]);
+      setFeedback({
+        type: "success",
+        text: available
+          ? "Request sent! Waiting for the admin to approve it."
+          : "Added to the waitlist! The admin will approve requests in order when a copy frees up.",
+      });
       setReserveDate("");
+      await refreshAfterAction();
     } catch (err) {
-      const reason = err.response?.data;
-      setMessage(
-        typeof reason === "string" ? reason : "Unable to send the request"
-      );
+      setFeedback({
+        type: "error",
+        text: errorText(err, "Unable to send the request."),
+      });
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
   };
 
-  if (error) {
+  const cancelRequest = async (request) => {
+    if (
+      !window.confirm(
+        `Cancel your reservation request for "${book?.bookName || request.bookName}"?`
+      )
+    ) {
+      return;
+    }
+    setCancelling(true);
+    setFeedback({ type: "", text: "" });
+    try {
+      const response = await axios.put(
+        API_URL + `api/reservations/${request._id}/cancel`,
+        {}
+      );
+      setFeedback({
+        type: "success",
+        text: response.data?.message || "Reservation request cancelled.",
+      });
+      await refreshAfterAction();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: errorText(err, "Unable to cancel the reservation request."),
+      });
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  if (loading) {
     return (
       <div className="bookdetails-page">
-        <p className="bookdetails-error">{error}</p>
-        <Link className="bookdetails-back" to="/books">
-          ← Back to books
-        </Link>
+        <div className="bookdetails-shell">
+          <div className="bookdetails-state-card">
+            <div className="bookdetails-loader"></div>
+            <p className="bookdetails-loading">Opening the book…</p>
+          </div>
+        </div>
       </div>
     );
   }
 
-  if (!book) {
+  if (error || !book) {
     return (
       <div className="bookdetails-page">
-        <p className="bookdetails-loading">Loading...</p>
+        <div className="bookdetails-shell">
+          <div className="bookdetails-state-card">
+            <BookmarkBorderIcon />
+            <p className="bookdetails-error" role="alert">
+              {error || "Book not found"}
+            </p>
+            <div className="bookdetails-state-actions">
+              <button
+                type="button"
+                className="bookdetails-retry"
+                onClick={() => setReloadKey((key) => key + 1)}
+              >
+                Try again
+              </button>
+              <Link className="bookdetails-back" to="/books">
+                <ArrowBackIcon /> Back to books
+              </Link>
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
 
-  const myRequest =
-    myRequests.find((request) => request.bookId === id) || null;
+  const requestsForBook = myRequests
+    .filter((request) => request.bookId === id)
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt || 0) - new Date(a.createdAt || 0) ||
+        String(b._id).localeCompare(String(a._id))
+    );
+  const myRequest = requestsForBook[0] || null;
 
-  const available = book.bookCountAvailable > 0;
+  const available = (book.bookCountAvailable || 0) > 0;
   const fineDue = memberDetails?.fineDue || 0;
   const hasUnpaidFine = fineDue > 0;
-  const isPending = myRequest && myRequest.status === "Pending";
-  const isApproved = myRequest && myRequest.status === "Approved";
+  const isPending = myRequest?.status === "Pending";
+  const isApproved = myRequest?.status === "Approved";
+  const canCancel = isPending || isApproved;
 
   const activeTransactions = memberDetails?.activeTransactions || [];
   const activeReservedTransaction = activeTransactions.find(
@@ -168,7 +259,8 @@ function BookDetails() {
   const hasReservationForThisBook =
     isPending ||
     isApproved ||
-    (activeReservedTransaction && activeReservedTransaction.bookId === id);
+    (activeReservedTransaction &&
+      String(activeReservedTransaction.bookId) === String(id));
   const reservationElsewhere = hasReservationForThisBook
     ? null
     : activeReservedTransaction
@@ -185,161 +277,281 @@ function BookDetails() {
           }
         : null;
 
+  const showReservationForm =
+    !hasReservationForThisBook && !reservationElsewhere && !hasUnpaidFine;
+
   return (
     <div className="bookdetails-page">
-      <Link className="bookdetails-back" to="/books">
-        ← Back to books
-      </Link>
+      <div className="bookdetails-shell">
+        <Link className="bookdetails-back" to="/books">
+          <ArrowBackIcon /> Back to the shelves
+        </Link>
 
-      <div className="bookdetails-card">
-        <img
-          className="bookdetails-cover"
-          src={bookCover(book)}
-          alt={book.bookName}
-        />
-
-        <div className="bookdetails-info">
-          <h1 className="bookdetails-title">{book.bookName}</h1>
-          {book.alternateTitle && (
-            <p className="bookdetails-alt">{book.alternateTitle}</p>
-          )}
-          <p className="bookdetails-author">by {book.author}</p>
-
-          <div className="bookdetails-meta">
-            <p><b>Publisher:</b> {book.publisher || "—"}</p>
-            <p><b>Language:</b> {book.language || "—"}</p>
-            <p><b>Categories:</b> {categoryNames.join(", ") || "—"}</p>
-            <p><b>Status:</b> {book.bookStatus || "Available"}</p>
-            <p><b>Loan period:</b> 10 days from the reservation date</p>
+        <div className="bookdetails-card">
+          <div className="bookdetails-cover-wrap">
+            <div className="bookdetails-cover-frame">
+              <img
+                className="bookdetails-cover"
+                src={bookCover(book)}
+                alt={book.bookName}
+              />
+            </div>
+            <span
+              className={
+                available
+                  ? "bookdetails-cover-badge available"
+                  : "bookdetails-cover-badge out"
+              }
+            >
+              {available ? (
+                <CheckCircleOutlineIcon />
+              ) : (
+                <ErrorOutlineIcon />
+              )}
+              {available ? "On the shelf" : "Currently out"}
+            </span>
+            <div className="bookdetails-loan-chip">
+              <AccessTimeIcon /> 10-day loan
+            </div>
           </div>
 
-          <p
-            className={
-              available ? "bookdetails-available" : "bookdetails-out"
-            }
-          >
-            {available
-              ? `${book.bookCountAvailable} ${
-                  book.bookCountAvailable === 1 ? "copy" : "copies"
-                } available`
-              : "Currently out of stock"}
-          </p>
-
-          <div className="bookdetails-reserve">
-            <h3>Reserve this book</h3>
-
-            {!user && (
-              <p>
-                <Link to="/signin">Sign in</Link> as a member to reserve this
-                book.
-              </p>
+          <div className="bookdetails-info">
+            {categoryNames.length > 0 && (
+              <div className="bookdetails-tags">
+                {categoryNames.map((name) => (
+                  <span key={name}>{name}</span>
+                ))}
+              </div>
             )}
 
-            {user && user.isAdmin && (
-              <p>
-                You are an admin — approve or reject requests from the
-                dashboard.
-              </p>
+            <h1 className="bookdetails-title">{book.bookName}</h1>
+            {book.alternateTitle && (
+              <p className="bookdetails-alt">{book.alternateTitle}</p>
             )}
+            <p className="bookdetails-author">by {book.author}</p>
 
-            {user && !user.isAdmin && (
-              <>
-                {memberDetails && (
-                  <p className="bookdetails-points">
-                    Your points: <b>{memberDetails.points ?? 0}</b>
-                  </p>
-                )}
+            <div className="bookdetails-meta">
+              <div className="bookdetails-meta-item">
+                <span>Publisher</span>
+                <strong>{book.publisher || "—"}</strong>
+              </div>
+              <div className="bookdetails-meta-item">
+                <span>Language</span>
+                <strong>{book.language || "—"}</strong>
+              </div>
+              <div className="bookdetails-meta-item">
+                <span>Categories</span>
+                <strong>{categoryNames.join(", ") || "—"}</strong>
+              </div>
+              <div className="bookdetails-meta-item">
+                <span>Status</span>
+                <strong>{book.bookStatus || "Available"}</strong>
+              </div>
+              <div className="bookdetails-meta-item wide">
+                <span>Loan period</span>
+                <strong>10 days from the reservation date</strong>
+              </div>
+            </div>
 
-                {hasUnpaidFine && (
-                  <p className="bookdetails-warning">
-                    You have an unpaid fine of <b>Rs.{fineDue}</b>. Pay it
-                    from your profile before reserving or issuing books.
-                  </p>
-                )}
+            <div className="bookdetails-availability-row">
+              <p
+                className={
+                  available ? "bookdetails-available" : "bookdetails-out"
+                }
+              >
+                {available
+                  ? `${book.bookCountAvailable} ${
+                      book.bookCountAvailable === 1 ? "copy" : "copies"
+                    } available right now`
+                  : "Currently out of stock — reserve your spot in the waitlist"}
+              </p>
+            </div>
 
-                {myRequest && (
-                  <p
-                    className={`bookdetails-requeststatus ${myRequest.status.toLowerCase()}`}
-                  >
-                    Your request: <b>{myRequest.status}</b>
-                    {myRequest.reserveDate
-                      ? ` for ${myRequest.reserveDate}`
-                      : ""}
-                    {myRequest.status === "Rejected" &&
-                    myRequest.adminMessage
-                      ? ` — ${myRequest.adminMessage}`
-                      : ""}
-                    {myRequest.status === "Expired" &&
-                    myRequest.adminMessage
-                      ? ` — ${myRequest.adminMessage}`
-                      : ""}
-                    <span className="bookdetails-statustext">
-                      {STATUS_TEXT[myRequest.status] || ""}
-                    </span>
-                  </p>
-                )}
+            <div className="bookdetails-reserve">
+              <div className="bookdetails-reserve-head">
+                <h3>Reserve this book</h3>
+                <span className="bookdetails-reserve-tag">Pickup on your date</span>
+              </div>
 
-                {!myRequest &&
-                  activeReservedTransaction &&
-                  activeReservedTransaction.bookId === id && (
-                    <p className="bookdetails-requeststatus approved">
-                      Your reservation: <b>Reserved</b> for{" "}
-                      {activeReservedTransaction.fromDate}
-                      <span className="bookdetails-statustext">
-                        Collect the book on your reservation date. If it is
-                        not collected by then, the copy is returned to the
-                        library for others.
+              {!user && (
+                <p className="bookdetails-signin-note">
+                  <Link to="/signin">Sign in</Link> as a member to reserve this
+                  book.
+                </p>
+              )}
+
+              {user && user.isAdmin && (
+                <p className="bookdetails-signin-note">
+                  You are signed in as an admin — approve or reject reservation
+                  requests from the dashboard.
+                </p>
+              )}
+
+              {user && !user.isAdmin && (
+                <>
+                  {memberDetails && (
+                    <div className="bookdetails-stats">
+                      <span className="bookdetails-points">
+                        Penalty points <b>{memberDetails.points ?? 0}</b>
+                      </span>
+                      <span
+                        className={
+                          hasUnpaidFine
+                            ? "bookdetails-fine has-fine"
+                            : "bookdetails-fine"
+                        }
+                      >
+                        Fine due <b>Rs.{fineDue}</b>
+                      </span>
+                    </div>
+                  )}
+
+                  {hasUnpaidFine && (
+                    <p className="bookdetails-warning">
+                      <ErrorOutlineIcon />
+                      <span>
+                        You have an unpaid fine of <b>Rs.{fineDue}</b>. Pay it
+                        from your profile before reserving or issuing books.
+                        Overdue books cost 10 penalty points per day; at -100
+                        points a Rs.500 fine is charged.
                       </span>
                     </p>
                   )}
 
-                {reservationElsewhere && (
-                  <p className="bookdetails-notice">
-                    You already have an ongoing reservation for{" "}
-                    <b>{reservationElsewhere.bookName}</b>
-                    {reservationElsewhere.date
-                      ? ` (${reservationElsewhere.date})`
-                      : ""}
-                    . A member can reserve only one book at a time.
-                  </p>
-                )}
+                  {myRequest && (
+                    <p
+                      className={`bookdetails-requeststatus ${String(
+                        myRequest.status || ""
+                      ).toLowerCase()}`}
+                    >
+                      Your request: <b>{myRequest.status}</b>
+                      {myRequest.reserveDate
+                        ? ` for ${myRequest.reserveDate}`
+                        : ""}
+                      {myRequest.adminMessage &&
+                      ["Rejected", "Expired", "Cancelled"].includes(
+                        myRequest.status
+                      )
+                        ? ` — ${myRequest.adminMessage}`
+                        : ""}
+                      <span className="bookdetails-statustext">
+                        {STATUS_TEXT[myRequest.status] || ""}
+                      </span>
+                    </p>
+                  )}
 
-                {!hasReservationForThisBook &&
-                  !reservationElsewhere &&
-                  available &&
-                  !hasUnpaidFine && (
-                  <form
-                    className="bookdetails-form"
-                    onSubmit={requestReservation}
-                  >
-                    <label>
-                      Reservation Date (pickup date)
-                      <input
-                        type="date"
-                        value={reserveDate}
-                        min={todayIso()}
-                        onChange={(e) => setReserveDate(e.target.value)}
-                        required
-                      />
-                    </label>
-                    <button type="submit" disabled={submitting}>
-                      {submitting ? "Sending..." : "Send reservation request"}
-                    </button>
-                  </form>
-                )}
+                  {canCancel && (
+                    <div className="bookdetails-request-actions">
+                      <button
+                        type="button"
+                        className="bookdetails-cancel"
+                        disabled={cancelling}
+                        onClick={() => cancelRequest(myRequest)}
+                      >
+                        {cancelling
+                          ? "Cancelling…"
+                          : isApproved
+                            ? "Cancel reservation"
+                            : "Cancel request"}
+                      </button>
+                      {isApproved && (
+                        <span className="bookdetails-cancel-note">
+                          Cancelling releases the held copy for other readers.
+                        </span>
+                      )}
+                    </div>
+                  )}
 
-                {reserveDate && (
-                  <p className="bookdetails-duedate">
-                    If issued on {toApiDate(reserveDate)}, the book is due on{" "}
-                    <b>{DUE_DATE_PREVIEW(reserveDate)}</b> (10 days).
-                  </p>
-                )}
+                  {!myRequest &&
+                    activeReservedTransaction &&
+                    String(activeReservedTransaction.bookId) === String(id) && (
+                      <p className="bookdetails-requeststatus approved">
+                        Your reservation: <b>Reserved</b> for{" "}
+                        {activeReservedTransaction.fromDate}
+                        <span className="bookdetails-statustext">
+                          Collect the book on your reservation date. If it is
+                          not collected by then, the copy is returned to the
+                          library for others.
+                        </span>
+                      </p>
+                    )}
 
-                {message && (
-                  <p className="bookdetails-message">{message}</p>
-                )}
-              </>
-            )}
+                  {reservationElsewhere && (
+                    <p className="bookdetails-notice">
+                      <BookmarkBorderIcon />
+                      <span>
+                        You already have an ongoing reservation for{" "}
+                        <b>{reservationElsewhere.bookName}</b>
+                        {reservationElsewhere.date
+                          ? ` (${reservationElsewhere.date})`
+                          : ""}
+                        {` [${reservationElsewhere.status}]`}. A member can
+                        reserve only one book at a time.
+                      </span>
+                    </p>
+                  )}
+
+                  {showReservationForm && !available && (
+                    <p className="bookdetails-notice">
+                      <BookmarkBorderIcon />
+                      <span>
+                        All copies are currently out. Send a request to join the
+                        waitlist — requests are approved in order as soon as a
+                        copy is returned.
+                      </span>
+                    </p>
+                  )}
+
+                  {showReservationForm && (
+                    <form
+                      className="bookdetails-form"
+                      onSubmit={requestReservation}
+                      noValidate
+                    >
+                      <label htmlFor="reservation-date">
+                        {available
+                          ? "Reservation Date (pickup date)"
+                          : "Preferred Pickup Date"}
+                        <DatePicker
+                          id="reservation-date"
+                          className="bookdetails-datepicker"
+                          placeholderText="DD/MM/YYYY"
+                          selected={parseApiDate(reserveDate)}
+                          onChange={(date) =>
+                            setReserveDate(date ? formatDdMmYyyy(date) : "")
+                          }
+                          minDate={new Date()}
+                          dateFormat="dd/MM/yyyy"
+                        />
+                      </label>
+                      <button type="submit" disabled={submitting}>
+                        {submitting
+                          ? "Sending..."
+                          : available
+                            ? "Send reservation request"
+                            : "Join the waitlist"}
+                      </button>
+                    </form>
+                  )}
+
+                  {showReservationForm && reserveDate && (
+                    <p className="bookdetails-duedate">
+                      If issued on {reserveDate}, the book is due on{" "}
+                      <b>{addDaysApiDate(reserveDate, 10)}</b> (10 days).
+                    </p>
+                  )}
+
+                  {feedback.text && (
+                    <p
+                      className={`bookdetails-message ${feedback.type}`}
+                      role={feedback.type === "error" ? "alert" : "status"}
+                    >
+                      {feedback.text}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>

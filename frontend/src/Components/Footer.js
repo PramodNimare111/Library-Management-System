@@ -1,50 +1,56 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import './Footer.css'
 
 import TwitterIcon from '@material-ui/icons/Twitter';
 import LinkedInIcon from '@material-ui/icons/LinkedIn';
 import TelegramIcon from '@material-ui/icons/Telegram';
 import InstagramIcon from '@material-ui/icons/Instagram';
+import LocalLibraryIcon from '@material-ui/icons/LocalLibrary';
+import EmailIcon from '@material-ui/icons/Email';
+import PhoneIcon from '@material-ui/icons/Phone';
+import PlaceIcon from '@material-ui/icons/Place';
+import AccessTimeIcon from '@material-ui/icons/AccessTime';
 
 function Footer() {
     return (
-        <div className='footer'>
-            <div>
-                <div className='footer-data'>
-                    <div className="contact-details">
-                        <h1>Contact Us</h1>
-                        <p>Librarian</p>
-                        <p>Government School</p>
-                        <p>Visakhapatnam-530041</p>
-                        <p>Andhra Pradesh</p>
-                        <p>India</p>
-                        <p><b>Email:</b>example@gmail.com</p>
-                    </div>
-                    <div className='usefull-links'>
-                        <h1>Usefull Links</h1>
-                        <a href='#home'>Link-1</a>
-                        <a href='#home'>Link-1</a>
-                        <a href='#home'>Link-1</a>
-                        <a href='#home'>Link-1</a>
-                    </div>
-                    <div className='librarian-details'>
-                        <h1>Librarian</h1>
-                        <p>Name</p>
-                        <p>Education</p>
-                        <p>Contact: +91 9123456787</p>
+        <footer className="footer">
+            <div className="footer-top section-shell display-flex">
+                <div className="footer-brand">
+                    <Link to="/" className="footer-logo">
+                        <span className="footer-logo-mark"><LocalLibraryIcon /></span>
+                        <span className="footer-logo-name">Libro<span>.</span></span>
+                    </Link>
+                    <p className="footer-blurb">
+                        A modern campus library — discover stories, reserve a copy online
+                        and pick it up on your date. Read at your own pace for ten quiet days.
+                    </p>
+                    <div className="contact-social">
+                        <a href="#home" className="social-icon" aria-label="Twitter"><TwitterIcon /></a>
+                        <a href="#home" className="social-icon" aria-label="LinkedIn"><LinkedInIcon /></a>
+                        <a href="#home" className="social-icon" aria-label="Telegram"><TelegramIcon /></a>
+                        <a href="#home" className="social-icon" aria-label="Instagram"><InstagramIcon /></a>
                     </div>
                 </div>
-                <div className="contact-social" >
-                    <a href='#home' className='social-icon'><TwitterIcon style={{ fontSize: 40,color:"rgb(283,83,75)"}} /></a>
-                    <a href='#home' className='social-icon'><LinkedInIcon style={{ fontSize: 40,color:"rgb(283,83,75)"}} /></a>
-                    <a href='#home' className='social-icon'><TelegramIcon style={{ fontSize: 40,color:"rgb(283,83,75)"}} /></a>
-                    <a href='#home' className='social-icon'><InstagramIcon style={{ fontSize: 40,color:"rgb(283,83,75)"}} /></a>
+
+                <div className="footer-column">
+                    <h4>Visit us</h4>
+                    <p className="footer-line"><PlaceIcon /> IIT Dholakpur, India</p>
+                    <p className="footer-line"><EmailIcon /> hello@libro.library</p>
+                    <p className="footer-line"><PhoneIcon /> +91 91234 567890</p>
                 </div>
+
+                <div className="footer-column">
+                    <h4>Opening hours</h4>
+                    <p className="footer-line"><AccessTimeIcon /> Mon – Fri · 8:00 AM – 8:00 PM</p>
+                    <p className="footer-line"><AccessTimeIcon /> Saturday · 9:00 AM – 5:00 PM</p>
+                    <p className="footer-line"><AccessTimeIcon /> Sunday · Closed</p>
+                    <p className="footer-note">Librarian on desk · Room 104</p>
+                </div>
+                
             </div>
-            <div className='copyright-details'>
-                <p className='footer-copyright'>&#169; 2020 copyright all right reserved<br /><span>Designed with ❤️ by Pranavdhar Reddy</span></p>
-            </div>
-        </div>
+
+        </footer>
     )
 }
 

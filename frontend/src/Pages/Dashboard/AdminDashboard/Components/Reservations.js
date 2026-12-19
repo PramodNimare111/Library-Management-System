@@ -1,31 +1,25 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import "../AdminDashboard.css"
 import axios from "axios"
-
-const isFutureReserveDate = (dateString) => {
-    if (!dateString) return false
-    const [month, day, year] = dateString.split("/").map(Number)
-    const target = new Date(year, month - 1, day)
-    target.setHours(0, 0, 0, 0)
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    return target > today
-}
+import { isFutureApiDate } from "../../../../utils/dateUtils"
 
 function Reservations() {
 
     const API_URL = process.env.REACT_APP_API_URL
     const [requests, setRequests] = useState([])
     const [isLoading, setIsLoading] = useState(false)
-    const [message, setMessage] = useState("")
+    const [message, setMessage] = useState({ text: "", type: "" })
 
     const loadRequests = useCallback(async () => {
         try {
             const response = await axios.get(API_URL + "api/reservations/all")
-            setRequests(response.data)
+            setRequests(Array.isArray(response.data) ? response.data : [])
         }
         catch (err) {
-            console.log(err)
+            setMessage({
+                text: "Reservation requests could not be loaded right now.",
+                type: "error"
+            })
         }
     }, [API_URL])
 
@@ -34,35 +28,56 @@ function Reservations() {
     }, [loadRequests])
 
     const act = async (request, action) => {
+        if (
+            action === "reject" &&
+            !window.confirm(`Reject the reservation request for "${request.bookName}"?`)
+        ) {
+            return
+        }
         setIsLoading(true)
-        setMessage("")
+        setMessage({ text: "", type: "" })
         try {
-            await axios.put(API_URL + `api/reservations/${request._id}/${action}`, {
-                isAdmin: true
+            await axios.put(API_URL + `api/reservations/${request._id}/${action}`, {})
+            setMessage({
+                text: `Request ${action === "approve" ? "approved" : "rejected"} for "${request.bookName}".`,
+                type: "success"
             })
-            setMessage(`Request ${action === "approve" ? "approved" : "rejected"} for "${request.bookName}"`)
             await loadRequests()
         }
         catch (err) {
             const reason = err.response?.data
-            setMessage(typeof reason === "string" ? reason : "Unable to update the request")
+            setMessage({
+                text: typeof reason === "string" ? reason : "Unable to update the request.",
+                type: "error"
+            })
         }
         setIsLoading(false)
     }
 
     const issueBook = async (request) => {
+        if (
+            !window.confirm(
+                `Issue "${request.bookName}" to ${request.borrowerName}? The reservation will become a 10-day loan starting today.`
+            )
+        ) {
+            return
+        }
         setIsLoading(true)
-        setMessage("")
+        setMessage({ text: "", type: "" })
         try {
-            const response = await axios.put(API_URL + `api/reservations/${request._id}/issue`, {
-                isAdmin: true
+            const response = await axios.put(API_URL + `api/reservations/${request._id}/issue`, {})
+            setMessage({
+                text: response.data?.message || `"${request.bookName}" issued successfully.`,
+                type: "success"
             })
-            setMessage(response.data.message || `"${request.bookName}" issued successfully`)
             await loadRequests()
         }
         catch (err) {
             const reason = err.response?.data
-            setMessage(typeof reason === "string" ? reason : "Unable to issue the reserved book")
+            setMessage({
+                text: typeof reason === "string" ? reason : "Unable to issue the reserved book.",
+                type: "error"
+            })
         }
         setIsLoading(false)
     }
@@ -106,7 +121,7 @@ function Reservations() {
         if (request.borrowerHasIssued) {
             return "Borrower already has an issued book - return it before issuing another"
         }
-        if (isFutureReserveDate(request.reserveDate)) {
+        if (isFutureApiDate(request.reserveDate)) {
             return `This reservation can only be issued on ${request.reserveDate}`
         }
         return ""
@@ -145,7 +160,14 @@ function Reservations() {
                 A member can have only one reserved and one issued book at a time.
             </p>
 
-            {message && <p className="reservation-message">{message}</p>}
+            {message.text && (
+                <p
+                    className={`reservation-message ${message.type === "error" ? "error" : ""}`}
+                    role={message.type === "error" ? "alert" : "status"}
+                >
+                    {message.text}
+                </p>
+            )}
 
             <table className="admindashboard-table">
                 <tbody>

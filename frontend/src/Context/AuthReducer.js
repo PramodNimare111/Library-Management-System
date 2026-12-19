@@ -2,7 +2,7 @@ const AuthReducer = (state, action) => {
     switch (action.type) {
         case "LOGIN_START":
             return {
-                user: action.payload,
+                user: action.payload ?? null,
                 isLoading: true,
                 error: false
             };

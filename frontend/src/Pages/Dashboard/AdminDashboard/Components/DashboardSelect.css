@@ -1,0 +1,173 @@
+/* Searchable dashboard select (replaces the Semantic UI dropdown + CDN CSS) */
+
+.lms-select {
+  position: relative;
+  width: 100%;
+}
+
+.lms-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid #d8c8ae;
+  border-radius: 10px;
+  background: #fffdf8;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lms-select-trigger:hover:not(:disabled) {
+  border-color: #c2ac89;
+}
+
+.lms-select-trigger:focus-visible,
+.lms-select.is-open .lms-select-trigger {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px rgba(47, 93, 74, 0.16);
+}
+
+.lms-select-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.lms-select-value {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+
+.lms-select-placeholder {
+  color: var(--ink-faint);
+}
+
+.lms-select-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.lms-select-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.lms-select-caret {
+  flex-shrink: 0;
+  font-size: 22px !important;
+  color: var(--ink-faint);
+  transition: transform 0.2s ease;
+}
+
+.lms-select.is-open .lms-select-caret {
+  transform: rotate(180deg);
+}
+
+.lms-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 90;
+  padding: 6px;
+  border: 1px solid #e4d7c1;
+  border-radius: 14px;
+  background: #fffdf8;
+  box-shadow: var(--shadow-md);
+}
+
+.lms-select-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 0 10px;
+  border: 1px solid #e4d7c1;
+  border-radius: 9px;
+  background: #fbf6ec;
+}
+
+.lms-select-search svg {
+  flex-shrink: 0;
+  font-size: 18px !important;
+  color: var(--ink-faint);
+}
+
+.lms-select-search input {
+  width: 100%;
+  height: 38px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  outline: none;
+}
+
+.lms-select-options {
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.lms-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.lms-select-option.is-active {
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+}
+
+.lms-select-option.is-selected {
+  font-weight: 700;
+  color: var(--primary-deep);
+}
+
+.lms-select-check {
+  flex-shrink: 0;
+  font-size: 17px !important;
+  color: var(--primary);
+}
+
+.lms-select-empty {
+  padding: 12px;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}

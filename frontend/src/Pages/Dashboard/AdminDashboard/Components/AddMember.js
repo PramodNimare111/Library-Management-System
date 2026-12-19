@@ -1,187 +1,348 @@
-import React, { useEffect, useState } from 'react'
-import "../AdminDashboard.css"
-import axios from "axios"
-import { Dropdown } from 'semantic-ui-react'
+import React, { useEffect, useState } from "react";
+import "../AdminDashboard.css";
+import axios from "axios";
+import DashboardSelect from "./DashboardSelect";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
-import moment from 'moment';
+import { formatDdMmYyyy } from "../../../../utils/dateUtils";
+
+const errorText = (err, fallback) => {
+  const data = err?.response?.data;
+  if (typeof data === "string" && data.trim()) return data;
+  return fallback;
+};
+
+const EMPTY_FORM = {
+  userFullName: "",
+  admissionId: "",
+  employeeId: "",
+  address: "",
+  email: "",
+  password: "",
+  mobileNumber: "",
+  userType: "",
+  gender: "",
+  age: "",
+  dob: null,
+  dobString: "",
+};
 
 function AddMember() {
+  const API_URL = process.env.REACT_APP_API_URL;
+  const [isLoading, setIsLoading] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [recentAddedMembers, setRecentAddedMembers] = useState([]);
+  const [message, setMessage] = useState({ type: "", text: "" });
 
-    const API_URL = process.env.REACT_APP_API_URL
-    const [isLoading, setIsLoading] = useState(false)
+  const genderTypes = [
+    { value: "Male", text: "Male" },
+    { value: "Female", text: "Female" },
+    { value: "Other", text: "Other" },
+  ];
 
-    const [userFullName, setUserFullName] = useState(null)
-    const [admissionId, setAdmissionId] = useState(null)
-    const [employeeId, setEmployeeId] = useState(null)
-    const [address, setAddress] = useState(null)
-    const [email, setEmail] = useState(null)
-    const [password, setPassword] = useState(null)
-    const [mobileNumber, setMobileNumber] = useState(null)
-    const [recentAddedMembers, setRecentAddedMembers] = useState([])
-    const [userType, setUserType] = useState(null)
-    const [gender, setGender] = useState(null)
-    const [age, setAge] = useState(null)
-    const [dob, setDob] = useState(null)
-    const [dobString, setDobString] = useState(null)
+  const userTypes = [
+    { value: "Staff", text: "Staff" },
+    { value: "Student", text: "Student" },
+  ];
 
+  const updateField = (field, value) => {
+    setForm((previous) => ({ ...previous, [field]: value }));
+  };
 
-    const genderTypes = [
-        { value: "Male", text: "Male" },
-        { value: "Female", text: "Female" }
-    ]
+  // Add a Member
+  const addMember = async (e) => {
+    e.preventDefault();
+    setMessage({ type: "", text: "" });
 
-    const userTypes = [
-        { value: 'Staff', text: 'Staff' },
-        { value: 'Student', text: 'Student' }
-    ]
-
-    //Add a Member
-    const addMember = async (e) => {
-        e.preventDefault()
-        setIsLoading(true)
-        if (userFullName !== null && userType !== null && age !== null && dobString !== null && gender !== null && address !== null && mobileNumber !== null && email !== null && password !== null) {
-            const userData = {
-                userType: userType,
-                userFullName: userFullName,
-                admissionId: admissionId,
-                employeeId: employeeId,
-                age: age,
-                dob: dobString,
-                gender: gender,
-                address: address,
-                mobileNumber: mobileNumber,
-                email: email,
-                password: password
-            }
-            try {
-                const response = await axios.post(API_URL + "api/auth/register", userData)
-                if (recentAddedMembers.length >= 5) {
-                    recentAddedMembers.splice(-1)
-                }
-                setRecentAddedMembers([response.data, ...recentAddedMembers])
-                setUserFullName(null)
-                setUserType("Student")
-                setAdmissionId(null)
-                setEmployeeId(null)
-                setAddress(null)
-                setMobileNumber(null)
-                setEmail(null)
-                setPassword(null)
-                setGender(null)
-                setAge(null)
-                setDob(null)
-                setDobString(null)
-                alert("Member Added")
-            }
-            catch (err) {
-                console.log(err)
-            }
-        }
-        else {
-            alert("All the fields must be filled")
-        }
-        setIsLoading(false)
+    const idValue =
+      form.userType === "Student" ? form.admissionId : form.employeeId;
+    if (
+      !form.userType ||
+      !form.userFullName.trim() ||
+      !form.age ||
+      !form.dobString ||
+      !form.gender ||
+      !form.address.trim() ||
+      !form.mobileNumber.trim() ||
+      !form.email.trim() ||
+      form.password.length < 6 ||
+      !idValue.trim()
+    ) {
+      setMessage({
+        type: "error",
+        text: "Please fill every required field (password needs at least 6 characters).",
+      });
+      return;
     }
 
-    //Fetch Members
-    useEffect(() => {
-        const getMembers = async () => {
-            try {
-                const response = await axios.get(API_URL + "api/users/allmembers")
-                const recentMembers = await response.data.slice(0, 5)
-                setRecentAddedMembers(recentMembers)
-            }
-            catch (err) {
-                console.log(err)
-            }
+    setIsLoading(true);
+    const userData = {
+      userType: form.userType,
+      userFullName: form.userFullName.trim(),
+      admissionId: form.admissionId.trim(),
+      employeeId: form.employeeId.trim(),
+      age: form.age,
+      dob: form.dobString,
+      gender: form.gender,
+      address: form.address.trim(),
+      mobileNumber: form.mobileNumber.trim(),
+      email: form.email.trim(),
+      password: form.password,
+    };
+    try {
+      const response = await axios.post(
+        API_URL + "api/auth/register",
+        userData
+      );
+      setRecentAddedMembers((previous) =>
+        [response.data, ...previous].slice(0, 5)
+      );
+      setForm(EMPTY_FORM);
+      setMessage({
+        type: "success",
+        text: `Member ${response.data?.userFullName || "account"} added successfully.`,
+      });
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: errorText(err, "Unable to add the member. Please try again."),
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Fetch Members
+  useEffect(() => {
+    let cancelled = false;
+    const getMembers = async () => {
+      try {
+        const response = await axios.get(API_URL + "api/users/allmembers");
+        if (!cancelled) {
+          setRecentAddedMembers((response.data || []).slice(0, 5));
         }
-        getMembers()
-    }, [API_URL])
+      } catch (err) {
+        if (!cancelled) {
+          setMessage({
+            type: "error",
+            text: "Members could not be loaded right now.",
+          });
+        }
+      }
+    };
+    getMembers();
+    return () => {
+      cancelled = true;
+    };
+  }, [API_URL]);
 
-    return (
-        <div>
-            <p className="dashboard-option-title">Add a Member</p>
-            <div className="dashboard-title-line"></div>
-            <form className="addmember-form" onSubmit={addMember}>
-                <div className='semanticdropdown'>
-                    <Dropdown
-                        placeholder='User Type'
-                        fluid
-                        selection
-                        options={userTypes}
-                        onChange={(event, data) => setUserType(data.value)}
-                    />
-                </div>
-                <label className="addmember-form-label" htmlFor="userFullName">Full Name<span className="required-field">*</span></label><br />
-                <input className="addmember-form-input" type="text" name="userFullName" value={userFullName} required onChange={(e) => setUserFullName(e.target.value)}></input><br />
-
-                <label className="addmember-form-label" htmlFor={userType === "Student" ? "admissionId" : "employeeId"}>{userType === "Student" ? "Admission Id" : "Employee Id"}<span className="required-field">*</span></label><br />
-                <input className="addmember-form-input" type="text" value={userType === "Student" ? admissionId : employeeId} required onChange={(e) => { userType === "Student" ? setAdmissionId(e.target.value) : setEmployeeId(e.target.value) }}></input><br />
-
-                <label className="addmember-form-label" htmlFor="mobileNumber">Mobile Number<span className="required-field">*</span></label><br />
-                <input className="addmember-form-input" type="text" value={mobileNumber} required onChange={(e) => setMobileNumber(e.target.value)}></input><br />
-
-                <label className="addmember-form-label" htmlFor="gender">Gender<span className="required-field">*</span></label><br />
-                <div className='semanticdropdown'>
-                    <Dropdown
-                        placeholder='User Type'
-                        fluid
-                        selection
-                        value={gender}
-                        options={genderTypes}
-                        onChange={(event, data) => setGender(data.value)}
-                    />
-                </div>
-
-                <label className="addmember-form-label" htmlFor="age">Age<span className="required-field">*</span></label><br />
-                <input className="addmember-form-input" type="text" value={age} required onChange={(e) => setAge(e.target.value)}></input><br />
-
-                <label className="addmember-form-label" htmlFor="dob">Date of Birth<span className="required-field">*</span></label><br />
-                <DatePicker
-                    className="date-picker"
-                    placeholderText="MM/DD/YYYY"
-                    selected={dob}
-                    onChange={(date) => { setDob(date); setDobString(moment(date).format("MM/DD/YYYY")) }}
-                    dateFormat="MM/dd/yyyy"
-                />
-
-                <label className="addmember-form-label" htmlFor="address">Address<span className="required-field">*</span></label><br />
-                <input className="addmember-form-input address-field" value={address} type="text" required onChange={(e) => setAddress(e.target.value)}></input><br />
-
-                <label className="addmember-form-label" htmlFor="email">Email<span className="required-field">*</span></label><br />
-                <input className="addmember-form-input" type="email" value={email} required onChange={(e) => setEmail(e.target.value)}></input><br />
-
-                <label className="addmember-form-label" htmlFor="password">Password<span className="required-field">*</span></label><br />
-                <input className="addmember-form-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)}></input><br />
-
-                <input className="addmember-submit" type="submit" value="SUBMIT" disabled={isLoading} ></input>
-
-            </form>
-            <p className="dashboard-option-title">Add a Member</p>
-            <div className="dashboard-title-line"></div>
-            <table className='admindashboard-table'>
-                <tr>
-                    <th>S.No</th>
-                    <th>Member Type</th>
-                    <th>Member ID</th>
-                    <th>Member Name</th>
-                </tr>
-                {
-                    recentAddedMembers.map((member, index) => {
-                        return (
-                            <tr key={index}>
-                                <td>{index + 1}</td>
-                                <td>{member.userType}</td>
-                                <td>{member.userType === "Student" ? member.admissionId : member.employeeId}</td>
-                                <td>{member.userFullName}</td>
-                            </tr>
-                        )
-                    })
-                }
-            </table>
+  return (
+    <div>
+      <p className="dashboard-option-title">Add a Member</p>
+      <div className="dashboard-title-line"></div>
+      <form className="addmember-form" onSubmit={addMember} noValidate>
+        <label className="addmember-form-label" htmlFor="userType">
+          User Type<span className="required-field">*</span>
+        </label>
+        <div className="semanticdropdown">
+          <DashboardSelect
+            id="userType"
+            placeholder="Select user type"
+            options={userTypes}
+            value={form.userType}
+            onChange={(value) => updateField("userType", value)}
+            ariaLabel="User Type"
+          />
         </div>
-    )
+
+        <label className="addmember-form-label" htmlFor="userFullName">
+          Full Name<span className="required-field">*</span>
+        </label>
+        <input
+          className="addmember-form-input"
+          id="userFullName"
+          type="text"
+          name="userFullName"
+          value={form.userFullName}
+          required
+          onChange={(e) => updateField("userFullName", e.target.value)}
+        />
+
+        <label
+          className="addmember-form-label"
+          htmlFor={form.userType === "Student" ? "admissionId" : "employeeId"}
+        >
+          {form.userType === "Student" ? "Admission ID" : "Employee ID"}
+          <span className="required-field">*</span>
+        </label>
+        <input
+          className="addmember-form-input"
+          id={form.userType === "Student" ? "admissionId" : "employeeId"}
+          type="text"
+          value={
+            form.userType === "Student" ? form.admissionId : form.employeeId
+          }
+          required
+          onChange={(e) =>
+            updateField(
+              form.userType === "Student" ? "admissionId" : "employeeId",
+              e.target.value
+            )
+          }
+        />
+
+        <label className="addmember-form-label" htmlFor="mobileNumber">
+          Mobile Number<span className="required-field">*</span>
+        </label>
+        <input
+          className="addmember-form-input"
+          id="mobileNumber"
+          type="tel"
+          inputMode="numeric"
+          pattern="[0-9]{10}"
+          title="Enter a 10-digit mobile number"
+          value={form.mobileNumber}
+          required
+          onChange={(e) => updateField("mobileNumber", e.target.value)}
+        />
+
+        <label className="addmember-form-label" htmlFor="gender">
+          Gender<span className="required-field">*</span>
+        </label>
+        <div className="semanticdropdown">
+          <DashboardSelect
+            id="gender"
+            placeholder="Select gender"
+            options={genderTypes}
+            value={form.gender}
+            onChange={(value) => updateField("gender", value)}
+            ariaLabel="Gender"
+          />
+        </div>
+
+        <label className="addmember-form-label" htmlFor="age">
+          Age<span className="required-field">*</span>
+        </label>
+        <input
+          className="addmember-form-input"
+          id="age"
+          type="number"
+          min="1"
+          max="120"
+          value={form.age}
+          required
+          onChange={(e) => updateField("age", e.target.value)}
+        />
+
+        <label className="addmember-form-label" htmlFor="dob">
+          Date of Birth<span className="required-field">*</span>
+        </label>
+        <DatePicker
+          id="dob"
+          className="date-picker"
+          placeholderText="DD/MM/YYYY"
+          selected={form.dob}
+          maxDate={new Date()}
+          onChange={(date) =>
+            setForm((previous) => ({
+              ...previous,
+              dob: date,
+              dobString: formatDdMmYyyy(date),
+            }))
+          }
+          dateFormat="dd/MM/yyyy"
+        />
+
+        <label className="addmember-form-label" htmlFor="address">
+          Address<span className="required-field">*</span>
+        </label>
+        <input
+          className="addmember-form-input address-field"
+          id="address"
+          value={form.address}
+          type="text"
+          required
+          onChange={(e) => updateField("address", e.target.value)}
+        />
+
+        <label className="addmember-form-label" htmlFor="email">
+          Email<span className="required-field">*</span>
+        </label>
+        <input
+          className="addmember-form-input"
+          id="email"
+          type="email"
+          value={form.email}
+          required
+          onChange={(e) => updateField("email", e.target.value)}
+        />
+
+        <label className="addmember-form-label" htmlFor="password">
+          Password<span className="required-field">*</span>
+        </label>
+        <input
+          className="addmember-form-input"
+          id="password"
+          type="password"
+          minLength="6"
+          value={form.password}
+          required
+          onChange={(e) => updateField("password", e.target.value)}
+        />
+
+        {message.text && (
+          <p
+            className={`dashboard-feedback ${message.type}`}
+            role={message.type === "error" ? "alert" : "status"}
+          >
+            {message.text}
+          </p>
+        )}
+
+        <input
+          className="addmember-submit"
+          type="submit"
+          value={isLoading ? "SAVING…" : "SUBMIT"}
+          disabled={isLoading}
+        />
+      </form>
+
+      <p className="dashboard-option-title">Recently Added Members</p>
+      <div className="dashboard-title-line"></div>
+      <table className="admindashboard-table">
+        <thead>
+          <tr>
+            <th>S.No</th>
+            <th>Member Type</th>
+            <th>Member ID</th>
+            <th>Member Name</th>
+          </tr>
+        </thead>
+        <tbody>
+          {recentAddedMembers.length === 0 ? (
+            <tr>
+              <td className="empty-table-cell" colSpan={4}>
+                No members added yet.
+              </td>
+            </tr>
+          ) : (
+            recentAddedMembers.map((member, index) => (
+              <tr key={member._id || index}>
+                <td>{index + 1}</td>
+                <td>{member.userType}</td>
+                <td>
+                  {member.userType === "Student"
+                    ? member.admissionId
+                    : member.employeeId}
+                </td>
+                <td>{member.userFullName}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
-export default AddMember
+export default AddMember;
