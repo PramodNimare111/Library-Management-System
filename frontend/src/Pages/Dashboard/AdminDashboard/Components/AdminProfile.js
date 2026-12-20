@@ -97,7 +97,7 @@ function AdminProfile() {
             <p className="specific-right-topic">
               <b>Role</b>
             </p>
-            <p className="member-stat-value">
+            <p className="member-stat-value member-stat-text">
               {adminDetails?.isAdmin ? "Administrator" : "Member"}
             </p>
           </div>
@@ -106,7 +106,9 @@ function AdminProfile() {
             <p className="specific-right-topic">
               <b>User Type</b>
             </p>
-            <p className="member-stat-value">{adminDetails?.userType ?? "—"}</p>
+            <p className="member-stat-value member-stat-text">
+              {adminDetails?.userType ?? "—"}
+            </p>
           </div>
         </div>
       </div>

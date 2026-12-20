@@ -232,12 +232,24 @@
 }
 
 .member-stat-value {
+  max-width: 100%;
   margin-top: 8px !important;
   font-family: var(--font-display);
   font-size: 30px !important;
   font-weight: 600 !important;
   line-height: 1 !important;
   color: var(--ink);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  text-align: center;
+}
+
+/* Word values (Role, User Type) are longer than numeric stats, so keep them
+   inside the card and scale them down on narrow screens */
+.member-stat-text {
+  font-size: clamp(16px, 1.5vw, 22px) !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.01em;
 }
 
 .member-stat-clear {
