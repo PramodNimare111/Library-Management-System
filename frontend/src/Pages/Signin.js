@@ -10,6 +10,47 @@ import BookmarkBorderIcon from '@material-ui/icons/BookmarkBorder';
 import ArrowBackIcon from '@material-ui/icons/ArrowBack';
 import ArrowForwardIcon from '@material-ui/icons/ArrowForward';
 
+/* The free API host can take a while to wake up, but never wait forever */
+const SIGNIN_TIMEOUT_MS = 60000;
+const SLOW_SERVER_HINT_MS = 5000;
+
+const withTimeout = (promise, ms) =>
+    new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            const timeoutError = new Error("Sign-in timed out");
+            timeoutError.isTimeout = true;
+            reject(timeoutError);
+        }, ms);
+        promise.then(
+            (value) => { clearTimeout(timer); resolve(value); },
+            (err) => { clearTimeout(timer); reject(err); }
+        );
+    });
+
+/* Turn any failure into a message that tells the user what to do next */
+const signinErrorMessage = (err) => {
+    if (err?.isTimeout) {
+        return "The library server is taking too long to respond. Please try again in a minute.";
+    }
+    const status = err?.response?.status;
+    const serverMessage = err?.response?.data;
+    if (!err?.response) {
+        return "Can't reach the library server. Check your internet connection and try again.";
+    }
+    if (status === 429) {
+        return typeof serverMessage === "string" && serverMessage
+            ? serverMessage
+            : "Too many sign-in attempts. Please try again later.";
+    }
+    if (status === 404) return "No account found with that ID. Check the ID and try again.";
+    if (status === 400) return "Incorrect password. Please try again.";
+    if (status >= 500) {
+        return "The library server is not responding right now. Please try again in a minute.";
+    }
+    if (typeof serverMessage === "string" && serverMessage) return serverMessage;
+    return "Wrong Password Or Username";
+};
+
 function Signin() {
     const [isStudent, setIsStudent] = useState(true)
     const [admissionId, setAdmissionId] = useState()
@@ -17,14 +58,23 @@ function Signin() {
     const [password, setPassword] = useState()
     const [error, setError] = useState("")
     const [notice, setNotice] = useState("")
+    const [submitting, setSubmitting] = useState(false)
+    const [slowServer, setSlowServer] = useState(false)
     const { dispatch } = useContext(AuthContext)
 
     const API_URL = process.env.REACT_APP_API_URL
 
     const loginCall = async (userCredential, dispatch) => {
         dispatch({ type: "LOGIN_START" });
+        setSubmitting(true);
+        setError("");
+        setNotice("");
+        const slowTimer = setTimeout(() => setSlowServer(true), SLOW_SERVER_HINT_MS);
         try {
-            const res = await axios.post(API_URL + "api/auth/signin", userCredential);
+            const res = await withTimeout(
+                axios.post((API_URL || "") + "api/auth/signin", userCredential),
+                SIGNIN_TIMEOUT_MS
+            );
             const data = res.data && typeof res.data === "object" ? res.data : {};
             const { token, ...safeUser } = data;
             if (token) saveToken(token);
@@ -34,7 +84,12 @@ function Signin() {
         catch (err) {
             clearSession();
             dispatch({ type: "LOGIN_FAILURE", payload: err })
-            setError("Wrong Password Or Username")
+            setError(signinErrorMessage(err))
+        }
+        finally {
+            clearTimeout(slowTimer);
+            setSlowServer(false);
+            setSubmitting(false);
         }
     }
 
@@ -101,6 +156,7 @@ function Signin() {
                                 <span className={isStudent ? "toggle-text active" : "toggle-text"}>Student</span>
                                 <Switch
                                     checked={!isStudent}
+                                    disabled={submitting}
                                     onChange={() => {
                                         setIsStudent(!isStudent)
                                         setError("")
@@ -129,6 +185,7 @@ function Signin() {
                                 name={isStudent ? "admissionId" : "employeeId"}
                                 autoComplete="username"
                                 required
+                                disabled={submitting}
                                 onChange={(e) => { isStudent ? setAdmissionId(e.target.value) : setEmployeeId(e.target.value) }}
                             />
                             <label htmlFor="password">Password</label>
@@ -141,14 +198,21 @@ function Signin() {
                                 name="psw"
                                 autoComplete="current-password"
                                 required
+                                disabled={submitting}
                                 onChange={(e) => { setPassword(e.target.value) }}
                             />
                         </div>
 
-                        <button className="signin-button" type="submit">
-                            Log In
+                        <button className="signin-button" type="submit" disabled={submitting}>
+                            {submitting ? "Logging in…" : "Log In"}
                             <ArrowForwardIcon />
                         </button>
+
+                        {submitting && slowServer && (
+                            <p className="signin-notice" role="status">
+                                Still connecting… the library server may be waking up. This can take up to a minute.
+                            </p>
+                        )}
 
                         <div className="signin-links">
                             <button

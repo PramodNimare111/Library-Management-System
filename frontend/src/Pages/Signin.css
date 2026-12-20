@@ -368,6 +368,17 @@
   transform: translateX(3px);
 }
 
+.signin-button:disabled {
+  cursor: wait;
+  opacity: 0.78;
+  transform: none;
+  box-shadow: 0 10px 20px -16px rgba(47, 93, 74, 0.6);
+}
+
+.signin-button:disabled svg {
+  transform: none;
+}
+
 .signin-links {
   display: flex;
   justify-content: flex-end;

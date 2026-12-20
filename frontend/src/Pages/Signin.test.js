@@ -53,6 +53,6 @@ test("shows error when login fails", async () => {
   });
   fireEvent.click(screen.getByRole("button", { name: /log in/i }));
 
-  expect(await screen.findByText(/wrong password or username/i)).toBeInTheDocument();
+  expect(await screen.findByText(/can't reach the library server/i)).toBeInTheDocument();
   expect(dispatch).toHaveBeenCalledWith({ type: "LOGIN_FAILURE", payload: expect.anything() });
 });
