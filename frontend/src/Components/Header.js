@@ -8,6 +8,7 @@ import ClearIcon from '@material-ui/icons/Clear';
 import SearchIcon from '@material-ui/icons/Search';
 import LocalLibraryIcon from '@material-ui/icons/LocalLibrary';
 import ArrowForwardIcon from '@material-ui/icons/ArrowForward';
+import ExitToAppIcon from '@material-ui/icons/ExitToApp';
 
 function Header() {
     const [menutoggle, setMenutoggle] = useState(false)
@@ -43,6 +44,12 @@ function Header() {
         closeMenu()
         const q = query.trim()
         history.push(q ? `/books?q=${encodeURIComponent(q)}` : "/books")
+    }
+
+    const handleLogout = () => {
+        closeMenu()
+        if (auth?.logout) auth.logout()
+        history.push("/")
     }
 
     const isActive = (path) =>
@@ -103,11 +110,18 @@ function Header() {
                             </Link>
                         </li>
                     )}
-                    <li className="option option-cta" onClick={closeMenu}>
-                        <Link className="nav-cta" to={user ? dashboardPath : "/signin"}>
-                            {user ? `Hi, ${(user.userFullName || "Reader").split(" ")[0]}` : "Sign in"}
-                            <ArrowForwardIcon aria-hidden="true" />
-                        </Link>
+                    <li className="option option-cta">
+                        {user ? (
+                            <button type="button" className="nav-cta nav-logout" onClick={handleLogout}>
+                                Logout
+                                <ExitToAppIcon aria-hidden="true" />
+                            </button>
+                        ) : (
+                            <Link className="nav-cta" to="/signin" onClick={closeMenu}>
+                                Sign in
+                                <ArrowForwardIcon aria-hidden="true" />
+                            </Link>
+                        )}
                     </li>
                 </ul>
 

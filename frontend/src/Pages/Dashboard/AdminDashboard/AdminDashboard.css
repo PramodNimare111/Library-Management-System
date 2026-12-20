@@ -963,6 +963,14 @@
   line-height: 1.55;
 }
 
+.conversion-complete-note {
+  margin: 16px 0 2px;
+  border-left: 4px solid var(--emerald);
+  background: var(--emerald-soft);
+  color: #1f4638;
+  font-weight: 500;
+}
+
 .transaction-due-note {
   margin: 10px 0 2px;
   padding: 9px 13px;

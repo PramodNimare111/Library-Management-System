@@ -55,6 +55,7 @@ function AddTransaction() {
   const [isLoading, setIsLoading] = useState(false);
   const [convertingReservation, setConvertingReservation] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
+  const [convertedReservation, setConvertedReservation] = useState(null);
 
   const [borrowerId, setBorrowerId] = useState("");
   const [borrowerDetails, setBorrowerDetails] = useState(null);
@@ -205,6 +206,7 @@ function AddTransaction() {
       setTransactionType("");
       setFromDate(null);
       setFromDateString(null);
+      setConvertedReservation(null);
       setMessage({
         type: "success",
         text: response.data?.convertedFromReservation
@@ -230,9 +232,11 @@ function AddTransaction() {
       setMessage({ type: "error", text: convertBlockMessage });
       return;
     }
+    const reserved = borrowerReserved;
+    const borrowerName = borrowerDetails.userFullName;
     if (
       !window.confirm(
-        `Issue "${borrowerReserved.bookName}" reserved by ${borrowerDetails.userFullName}? The reservation will be converted into an issued book due in 10 days.`
+        `Issue "${reserved.bookName}" reserved by ${borrowerName}? The reservation will be converted into an issued book due in 10 days.`
       )
     ) {
       return;
@@ -241,21 +245,22 @@ function AddTransaction() {
     setMessage({ type: "", text: "" });
     try {
       await axios.put(
-        API_URL + "api/transactions/update-transaction/" + borrowerReserved._id,
+        API_URL + "api/transactions/update-transaction/" + reserved._id,
         { transactionType: "Issued" }
       );
-      setMessage({
-        type: "success",
-        text: `Reserved book issued to ${borrowerDetails.userFullName}. Due in 10 days.`,
+      const dueDate = addDaysApiDate(todayApiDate(), 10);
+      setConvertedReservation({
+        bookId: String(reserved.bookId),
+        bookName: reserved.bookName,
+        borrowerName,
+        dueDate,
       });
+      /* Show the completed conversion in the form instead of leaving the
+         Book / Transaction fields blank */
+      setBookId(String(reserved.bookId));
+      setTransactionType("Issued");
       await loadBorrowerDetails(borrowerId);
       await loadRecentTransactions();
-      if (String(bookId) === String(borrowerReserved.bookId)) {
-        setBookId("");
-      }
-      if (transactionType === "Issued") {
-        setTransactionType("");
-      }
     } catch (err) {
       setMessage({
         type: "error",
@@ -422,6 +427,16 @@ function AddTransaction() {
 
   const showBorrowerTables = borrowerId !== "" && borrowerDetails;
 
+  const selectBorrower = (value) => {
+    setBorrowerId(value);
+    setConvertedReservation(null);
+  };
+
+  const selectBook = (value) => {
+    setBookId(value);
+    setConvertedReservation(null);
+  };
+
   return (
     <div>
       <p className="dashboard-option-title">Add a Transaction</p>
@@ -437,7 +452,7 @@ function AddTransaction() {
             search
             value={borrowerId}
             options={allMembers}
-            onChange={setBorrowerId}
+            onChange={selectBorrower}
             ariaLabel="Select borrower"
           />
         </div>
@@ -567,7 +582,7 @@ function AddTransaction() {
             search
             options={allBooks}
             value={bookId}
-            onChange={setBookId}
+            onChange={selectBook}
             ariaLabel="Select a book"
           />
         </div>
@@ -650,9 +665,18 @@ function AddTransaction() {
           </p>
         )}
 
-        {submitBlockReason && (
+        {submitBlockReason && !convertedReservation && (
           <p className="fine-warning-text" style={{ margin: "10px 0" }}>
             {submitBlockReason}
+          </p>
+        )}
+
+        {convertedReservation && (
+          <p className="conversion-note conversion-complete-note" role="status">
+            <b>Reservation converted:</b> "{convertedReservation.bookName}" was
+            issued to <b>{convertedReservation.borrowerName}</b>. Due on{" "}
+            <b>{convertedReservation.dueDate}</b>. No further transaction is
+            needed for this member - select another borrower to continue.
           </p>
         )}
 
@@ -670,7 +694,10 @@ function AddTransaction() {
           type="submit"
           value={isLoading ? "SUBMITTING…" : "SUBMIT"}
           disabled={
-            isLoading || convertingReservation || submitBlockReason !== ""
+            isLoading ||
+            convertingReservation ||
+            Boolean(convertedReservation) ||
+            submitBlockReason !== ""
           }
           title={submitBlockReason}
         />
